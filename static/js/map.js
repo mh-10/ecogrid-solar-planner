@@ -28,13 +28,17 @@ let _lastPayload   = null;   // last /api/solar-data response
    Initialise Leaflet map
    ============================================================ */
 function initMap() {
-  _map = L.map("map", { zoomControl: true }).setView(MAP_CENTER, MAP_ZOOM);
+  _map = L.map("map", { zoomControl: false }).setView(MAP_CENTER, MAP_ZOOM);
 
-  // OpenStreetMap tile layer
-  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-    attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
-    maxZoom: 18,
+  // CARTO Dark Matter tile layer
+  L.tileLayer("https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png", {
+    attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>',
+    subdomains: ["a", "b", "c", "d"],
+    maxZoom: 19,
   }).addTo(_map);
+
+  // Zoom controls bottom-right for cleaner dark layout
+  L.control.zoom({ position: "bottomright" }).addTo(_map);
 
   _map.on("click", onMapClick);
 }
@@ -99,8 +103,8 @@ function placeMarker(lat, lon, annualKwh) {
     className: "",
     html: `<div style="
              width:18px; height:18px; border-radius:50%;
-             background: #f59e0b; border: 3px solid #fff;
-             box-shadow: 0 0 8px rgba(245,158,11,0.7);">
+             background: #f59e0b; border: 3px solid #0f172a;
+             box-shadow: 0 0 0 3px rgba(245,158,11,0.4), 0 0 12px rgba(245,158,11,0.6);">
            </div>`,
     iconSize: [18, 18],
     iconAnchor: [9, 9],
@@ -311,7 +315,7 @@ async function checkDataSource() {
     const res  = await fetch("/api/status");
     const data = await res.json();
     if (data.mode === "live") {
-      badge.textContent = "🟢 Live — NREL PVWatts v6";
+      badge.textContent = "🟢 Live — NREL PVWatts v8";
       badge.style.borderColor = "#22c55e";
       badge.style.color       = "#22c55e";
     } else {
