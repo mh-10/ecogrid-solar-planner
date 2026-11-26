@@ -28,19 +28,15 @@ let _lastPayload   = null;   // last /api/solar-data response
    Initialise Leaflet map
    ============================================================ */
 function initMap() {
-  _map = L.map("map", { zoomControl: false }).setView(MAP_CENTER, MAP_ZOOM);
+  _map = L.map("map", { zoomControl: true }).setView(MAP_CENTER, MAP_ZOOM);
 
-  // ESRI Dark Gray Canvas — free, no API key required
-  L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}", {
-    attribution: 'Tiles &copy; <a href="https://www.esri.com/">Esri</a> &mdash; © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
-    maxZoom: 16,
+  // OpenStreetMap tile layer
+  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+    maxZoom: 18,
   }).addTo(_map);
 
-  // Zoom controls bottom-right for cleaner dark layout
-  L.control.zoom({ position: "bottomright" }).addTo(_map);
-
-  _map.on("click", onMapClick);
-}
+  _map.on("click", onMapClick);}
 
 /* ============================================================
    Map click handler
@@ -102,8 +98,8 @@ function placeMarker(lat, lon, annualKwh) {
     className: "",
     html: `<div style="
              width:18px; height:18px; border-radius:50%;
-             background: #f59e0b; border: 3px solid #0f172a;
-             box-shadow: 0 0 0 3px rgba(245,158,11,0.4), 0 0 12px rgba(245,158,11,0.6);">
+             background: #f59e0b; border: 3px solid #fff;
+             box-shadow: 0 0 8px rgba(245,158,11,0.7);">
            </div>`,
     iconSize: [18, 18],
     iconAnchor: [9, 9],
