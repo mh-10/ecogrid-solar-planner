@@ -1,0 +1,153 @@
+<div align="center">
+
+# EcoGrid · Solar Observatory
+
+Explore global sunshine, cloud cover, and temperature across the seasons, and estimate solar panel output anywhere on Earth.
+
+[Live Demo](https://ecogrid-solar-planner.onrender.com/) &nbsp;·&nbsp; [Data Sources](#data-sources-and-credits) &nbsp;·&nbsp; [Under the Hood](#how-it-works)
+
+<p>
+  <a href="https://ecogrid-solar-planner.onrender.com/">
+    <img src="https://img.shields.io/website?url=https%3A%2F%2Fecogrid-solar-planner.onrender.com%2Fapi%2Fstatus&label=live%20app&style=flat-square&up_color=22c55e&down_color=ef4444" alt="Live App Status" />
+  </a>
+  <img src="https://img.shields.io/badge/Python-Flask_3-1e293b?style=flat-square&logo=flask&logoColor=F4F1EA" alt="Python Flask 3" />
+  <img src="https://img.shields.io/badge/Map-MapLibre_GL_4.7-1e293b?style=flat-square" alt="MapLibre GL 4.7" />
+  <img src="https://img.shields.io/badge/Solar_API-NREL_PVWatts_v8-FFB84D?style=flat-square" alt="NREL PVWatts v8" />
+</p>
+
+<br />
+
+<img src="docs/screenshots/hero.png" alt="EcoGrid Solar Observatory — Global Sunshine Heat Map in June" width="90%" />
+<br />
+<sub><em>Global sunshine intensity in June, rendered via GPU texture blending over a dark vector map with live controls.</em></sub>
+
+</div>
+
+---
+
+## What Is It
+
+**EcoGrid · Solar Observatory** is an interactive global solar and climate atlas designed for anyone curious about how sunlight, clouds, and temperature shift across the Earth throughout the year. Spin through the months on a circular sun dial, hover anywhere to compare local conditions against the rest of the planet, or click any spot to run a rooftop solar energy estimate.
+
+---
+
+## Live Demo
+
+**[Open EcoGrid · Solar Observatory →](https://ecogrid-solar-planner.onrender.com/)**
+
+---
+
+## Features
+
+| Feature | Description |
+| :--- | :--- |
+| **Switchable Map Layers** | Crossfade smoothly between **Sunshine** (`kWh/m²/day`), **Cloud Cover** (`%`), and **Temperature** (`°C`), plus optional value contour isolines and a day/night shadow toggle. |
+| **Circular Sun Dial** | Drag around the 12-month ring, tap any month notch, or press play to animate seasonal shifts smoothly across the year. |
+| **Zero-Latency Hover Readout** | Move over any city, physical region, or ocean to view interpolated monthly values and global percentile rankings with zero external API calls. |
+| **Click-to-Simulate (PVWatts)** | Click anywhere on Earth to estimate annual solar electricity production (`kWh/year`), a 0–100 Sun Score, and capacity factor via NREL PVWatts v8. |
+| **12-Month Production Chart** | Inspect seasonal monthly generation in a compact Chart.js bar chart with peak-month highlighting and customizable system size (`kW`). |
+| **Saved Locations** | Save and label interesting sites in SQLite, reopen them from the top-right saved list, or remove entries anytime. |
+| **Live Connection Indicator** | Real-time status pill (`Live`, `Waking up`, or `Offline`) with a details popover showing active data sources and last update time. |
+
+---
+
+## Screenshots
+
+### Site Analysis & Mobile Experience
+
+<table>
+  <tr>
+    <td width="72%" align="center">
+      <img src="docs/screenshots/panel.png" alt="Phoenix site solar analysis panel on desktop" />
+      <br />
+      <sub><strong>Desktop Click Panel</strong> — Phoenix, AZ estimate (7,134 kWh/year, Sun Score 90, 12-month output chart, and live climate readout).</sub>
+    </td>
+    <td width="28%" align="center">
+      <img src="docs/screenshots/mobile.png" alt="Expanded mobile bottom sheet view" />
+      <br />
+      <sub><strong>Mobile Bottom Sheet (390px)</strong> — Expandable site card keeping the selected map pin visible above.</sub>
+    </td>
+  </tr>
+</table>
+
+### Climate Layers (June)
+
+<table>
+  <tr>
+    <td width="33.3%" align="center">
+      <img src="docs/screenshots/layer-sun.png" alt="Sunshine irradiance layer" />
+      <br />
+      <sub><strong>Sunshine</strong> (<code>0 – 8+ kWh/m²/day</code>)</sub>
+    </td>
+    <td width="33.3%" align="center">
+      <img src="docs/screenshots/layer-cloud.png" alt="Cloud cover layer" />
+      <br />
+      <sub><strong>Cloud Cover</strong> (<code>≤20% – 95%+</code>)</sub>
+    </td>
+    <td width="33.3%" align="center">
+      <img src="docs/screenshots/layer-temp.png" alt="Air temperature layer" />
+      <br />
+      <sub><strong>Temperature</strong> (<code>-48° – 30°+ °C</code>)</sub>
+    </td>
+  </tr>
+</table>
+
+---
+
+## How It Works
+
+### Under the Hood
+
+EcoGrid separates global climate exploration from site-specific solar engineering so panning, zooming, and scrubbing months stay fast. All 12 months of global irradiance, cloud cover, and temperature are precomputed into a static `2°` grid (`85 × 180 = 15,300` cells per month) and fetched once as `/data/solar-grid.json`. On the client, `SolarHeatmapLayer` lazily builds `1440 × 720` equirectangular Catmull-Rom bicubic textures on the GPU and blends months, color ramps, screen compositing, and anti-aliased isolines inside a MapLibre GL WebGL fragment shader. Clicking a spot triggers `/api/solar-data` on the Flask server, which proxies NREL PVWatts v8 (keeping the API key server-side, with a deterministic simulator fallback if NREL is unreachable) and persists saved spots in SQLite.
+
+The static climate grid (`data/solar-grid.json`) was generated by `scripts/build_solar_grid.py` from NASA POWER CERES SYN1deg and MERRA-2 monthly climatology archives.
+
+```mermaid
+flowchart LR
+    NP["NASA POWER Archives<br/>(CERES SYN1deg & MERRA-2)"] -->|scripts/build_solar_grid.py| GRID["Static JSON<br/>data/solar-grid.json"]
+    GRID -->|Loaded once| GPU["MapLibre GL WebGL Shader<br/>1440×720 Bicubic Textures & Hover"]
+    MAP["User Click (lat, lon, kW)"] -->|GET /api/solar-data| FLASK["Flask Backend<br/>(API key stays server-side)"]
+    FLASK -->|Live query| NREL["NREL PVWatts v8 API"]
+    FLASK -.->|Fallback if unreachable| MOCK["Local Solar Simulator"]
+    FLASK --> UI["Click Panel, Chart.js & SQLite"]
+```
+
+---
+
+## Data Sources and Credits
+
+| Source | What It Provides | Link & Attribution |
+| :--- | :--- | :--- |
+| **NREL PVWatts v8** | Site-specific monthly & annual AC solar production (`kWh`), solar radiation, and capacity factor estimates | [pvwatts.nrel.gov](https://pvwatts.nrel.gov/) · API via `developer.nlr.gov` |
+| **NASA POWER** | Precomputed global monthly climatology for irradiance (`ALLSKY_SFC_SW_DWN`), cloud amount (`CLOUD_AMT`), and 2m temperature (`T2M`) | [power.larc.nasa.gov](https://power.larc.nasa.gov/) (CERES SYN1deg & MERRA-2) |
+| **Open-Meteo** | Weather and climate archive evaluated for extended future atlas layers | [open-meteo.com](https://open-meteo.com/) |
+| **OpenFreeMap / OpenMapTiles / OSM** | Dark vector base map tiles, coastlines, boundaries, and place labels | [openfreemap.org](https://openfreemap.org/) · MapLibre \| OpenFreeMap © OpenMapTiles · Data from [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors |
+
+---
+
+## Tech Stack
+
+| Layer | Technology |
+| :--- | :--- |
+| **Backend** | Python, Flask, Flask-CORS, Gunicorn, SQLite, `requests`, `python-dotenv` |
+| **Mapping & GPU Rendering** | MapLibre GL JS `4.7.1`, custom WebGL2 / WebGL1 fragment shader (`SolarHeatmapLayer`) |
+| **Charts & Styling** | Chart.js `4.4.3`, CSS design tokens (`Sora` & `Inter` typography), unified inline SVG icons |
+| **Deployment** | Render (auto-deployed from GitHub `main`) |
+
+---
+
+## Roadmap
+
+Planned additions (not yet built):
+
+- [ ] **Snow Cover & Albedo Lens** — Seasonal snow depth / surface reflectance layer from NASA POWER / Open-Meteo.
+- [ ] **US Electricity Prices & Grid Mix** — Regional utility rates and generation mix overlays via EIA data.
+- [ ] **Place Search** — Geocoding search bar powered by OpenStreetMap Nominatim to fly directly to any city or address.
+- [ ] **Solar Position Overlay** — Interactive solar elevation and day-length curves via SunCalc.
+
+---
+
+## Notes
+
+- **Approximate estimates:** PVWatts calculations assume default residential array parameters (fixed open-rack / roof-mount defaults, 20° tilt, 180° azimuth, 14% system losses) and are intended for exploration rather than engineering sign-off.
+- **Cold-start wake time:** The live demo runs on a free-tier Render instance and may take 20–40 seconds to wake up on the first visit after inactivity (indicated by the **Waking up** status pill).
