@@ -14,7 +14,7 @@ import os
 import sqlite3
 
 from dotenv import load_dotenv  # reads .env into os.environ
-from flask import Flask, render_template
+from flask import Flask, render_template, send_from_directory
 from flask_cors import CORS
 
 from api.routes import api_bp
@@ -55,6 +55,14 @@ def create_app() -> Flask:
     # Register blueprints
     # ------------------------------------------------------------------
     app.register_blueprint(api_bp)
+
+    # ------------------------------------------------------------------
+    # Static precomputed climate datasets (/data/*)
+    # ------------------------------------------------------------------
+    @app.route("/data/<path:filename>")
+    def serve_data(filename: str):
+        data_dir = os.path.join(BASE_DIR, "data")
+        return send_from_directory(data_dir, filename, max_age=86400)
 
     # ------------------------------------------------------------------
     # SPA catch-all — every non-API route serves index.html so the

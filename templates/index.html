@@ -2,15 +2,22 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>EcoGrid · Community Solar Planner</title>
-  <meta name="description" content="Simulate annual solar energy production for any location on the map." />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>EcoGrid · Solar Observatory</title>
+  <meta name="description" content="Explore global sunshine, cloud cover, and temperature across the seasons, and estimate solar panel output anywhere on Earth." />
 
-  <!-- ── Leaflet CSS ─────────────────────────────────────────────────── -->
+  <!-- ── Display (Sora) + UI (Inter) Typography ──────────────────────── -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link
     rel="stylesheet"
-    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
-    integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Sora:wght@400;500;600&display=swap"
+  />
+
+  <!-- ── MapLibre GL CSS ────────────────────────────────────────────── -->
+  <link
+    rel="stylesheet"
+    href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css"
     crossorigin=""
   />
 
@@ -20,153 +27,417 @@
 <body>
 
   <!-- ================================================================
-       HEADER
+       FULL-SCREEN HERO MAP SHELL
        ================================================================ -->
-  <header class="site-header">
-    <div class="logo">
-      <span class="icon">☀</span>
-      EcoGrid <span style="font-weight:400; color: #94a3b8;">&nbsp;Community Solar Planner</span>
-    </div>
-    <nav>
-      <span id="data-source-badge" style="
-        font-size:0.78rem; padding:0.25rem 0.7rem; border-radius:999px;
-        border:1px solid #334155; color:#94a3b8; background:#1e293b;
-      ">⏳ Checking data source…</span>
-      <span>🗺 Click the map to simulate</span>
-    </nav>
-  </header>
+  <main id="atlas-shell">
+    <div id="map" aria-label="Interactive global solar map"></div>
 
-  <!-- ================================================================
-       MAIN — two-panel layout
-       ================================================================ -->
-  <main class="app-main">
-
-    <!-- ── Map Panel ─────────────────────────────────────────────────── -->
-    <section id="map-panel">
-      <div id="map"></div>
-      <div class="map-hint">🖱 Click anywhere on the map to estimate solar production</div>
-    </section>
-
-    <!-- ── Data Panel ────────────────────────────────────────────────── -->
-    <section id="data-panel">
-
-      <!-- Left sidebar: location metadata + save form + saved list -->
-      <aside id="sidebar">
-
-        <!-- Coordinate + annual summary card -->
-        <div class="location-card">
-          <h3>Selected Location</h3>
-          <div class="coords-display" id="coords-display">
-            <em>Click the map to select a point…</em>
-          </div>
-
-          <!-- Annual kWh badge (hidden until first click) -->
-          <div class="annual-badge hidden" id="annual-badge">
-            <div>
-              <div class="label">Estimated Annual Output</div>
-              <div id="annual-kwh-value">— kWh</div>
-            </div>
-            <span style="font-size:1.5rem; margin-left:auto;">⚡</span>
-          </div>
-        </div>
-
-        <!-- Save form -->
-        <div class="save-form">
-          <label for="location-name">Location name</label>
-          <input
-            type="text"
-            id="location-name"
-            placeholder="e.g. My House"
-            maxlength="80"
-            autocomplete="off"
-          />
-
-          <label for="system-capacity">System capacity (kW)</label>
-          <div class="input-row">
-            <input
-              type="number"
-              id="system-capacity"
-              value="4"
-              min="0.5"
-              max="500"
-              step="0.5"
-            />
-            <button class="btn-save" id="btn-save" disabled>
-              💾 Save
-            </button>
-          </div>
-        </div>
-
-        <!-- Saved locations list -->
-        <div class="saved-section">
-          <h3>Saved Locations</h3>
-          <div id="saved-locations">
-            <p class="empty-state">Loading…</p>
-          </div>
-        </div>
-
-      </aside>
-
-      <!-- Right area: Chart.js bar chart -->
-      <div id="chart-area">
-        <h2>
-          Monthly Production ·
-          <span id="chart-location-label">—</span>
-        </h2>
-
-        <!-- Placeholder shown before any data -->
-        <div id="chart-placeholder">
-          ☀ Click the map to see the 12-month solar production chart
-        </div>
-
-        <!-- Canvas container (hidden until data arrives) -->
-        <div id="chart-container">
-          <!-- Spinner overlay (shown during fetch) -->
-          <div class="spinner-overlay" id="spinner-overlay">
-            <div class="spinner"></div>
-          </div>
-          <canvas id="solar-chart"></canvas>
+    <!-- ── Top-Left: Brand Pill + Live Status Pill ─────────────────── -->
+    <div class="top-left-cluster">
+      <div class="floating-panel brand-pill" id="brand-pill">
+        <span class="brand-icon" id="brand-icon" aria-hidden="true"></span>
+        <div class="brand-text">
+          <span class="brand-name">EcoGrid</span>
+          <span class="brand-caption">Solar Observatory</span>
         </div>
       </div>
 
-    </section><!-- /data-panel -->
+      <div class="status-wrap" id="status-wrap">
+        <button
+          type="button"
+          class="floating-panel status-pill state-waking"
+          id="status-pill"
+          aria-expanded="false"
+          aria-controls="status-popover"
+          aria-label="Service connection status"
+        >
+          <span class="status-dot" aria-hidden="true"></span>
+          <span class="status-label" id="status-label">Waking up</span>
+        </button>
+
+        <div
+          class="floating-panel status-popover hidden"
+          id="status-popover"
+          role="dialog"
+          aria-label="System connection details"
+        >
+          <div class="popover-state-line" id="popover-status-text">
+            Connecting to solar estimation services...
+          </div>
+          <div class="popover-meta-list">
+            <div class="popover-meta-row">
+              <span>Production estimates:</span>
+              <strong>NREL PVWatts v8</strong>
+            </div>
+            <div class="popover-meta-row">
+              <span>Climate maps:</span>
+              <strong>NASA POWER / Open-Meteo</strong>
+            </div>
+            <div class="popover-meta-row">
+              <span>Last updated:</span>
+              <strong id="popover-last-updated">just now</strong>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── Below Brand: Compact Place Readout Card ─────────────────── -->
+    <aside
+      class="floating-panel place-readout idle"
+      id="place-readout"
+      aria-live="polite"
+      aria-label="Location climate readout"
+    >
+      <div class="readout-header">
+        <h2 class="readout-place" id="readout-place">Sahara</h2>
+        <span class="readout-coords" id="readout-coords">0.0°N 0.0°E</span>
+      </div>
+
+      <div class="readout-metric-row">
+        <span class="readout-value" id="readout-value">—</span>
+        <span class="readout-unit" id="readout-unit">kWh/m²/day</span>
+      </div>
+
+      <div class="readout-chip-row">
+        <span class="readout-chip" id="readout-chip">
+          <span id="readout-chip-icon" aria-hidden="true"></span>
+          <span id="readout-chip-text">June · Sunshine</span>
+        </span>
+      </div>
+
+      <div class="readout-percentile">
+        <div class="percentile-track" aria-hidden="true">
+          <div class="percentile-fill" id="readout-pct-fill"></div>
+        </div>
+        <span class="percentile-label" id="readout-pct-label">Sunnier than 50% of places</span>
+      </div>
+
+      <p class="readout-explanation hidden" id="readout-explanation"></p>
+    </aside>
+
+    <!-- ── Top-Right: Saved Locations Round Icon Button + Popover ──── -->
+    <div class="top-right-saved" id="top-right-saved">
+      <button
+        type="button"
+        class="floating-panel saved-circle-btn"
+        id="btn-saved-toggle"
+        aria-expanded="false"
+        aria-controls="saved-popover"
+        aria-label="Saved locations"
+        title="Saved locations"
+      >
+        <span id="saved-btn-icon" aria-hidden="true"></span>
+        <span class="saved-badge" id="saved-count-pill">0</span>
+      </button>
+
+      <div
+        class="floating-panel saved-popover hidden"
+        id="saved-popover"
+        role="dialog"
+        aria-label="Saved locations"
+      >
+        <div class="saved-popover-header">
+          <span>Saved Locations</span>
+          <button
+            type="button"
+            class="icon-btn-sm"
+            id="btn-close-saved-popover"
+            aria-label="Close saved locations"
+            title="Close"
+          ></button>
+        </div>
+        <div id="saved-locations" class="saved-list">
+          <p class="empty-state">Loading...</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- ── Right Edge: Vertical Lens Dock ──────────────────────────── -->
+    <nav class="floating-panel lens-dock" id="lens-dock" aria-label="Climate lenses">
+      <div class="lens-list" id="layer-buttons" role="tablist" aria-orientation="vertical">
+        <!-- Populated dynamically from AtlasLayers -->
+      </div>
+
+      <div class="dock-divider" aria-hidden="true"></div>
+
+      <div class="lens-utilities">
+        <button
+          type="button"
+          class="lens-btn lens-utility active"
+          id="btn-toggle-contours"
+          aria-pressed="true"
+          aria-label="Toggle value contour lines"
+          title="Isolines — Toggle value contour lines"
+        >
+          <span class="lens-circle" id="icon-contours"></span>
+        </button>
+
+        <button
+          type="button"
+          class="lens-btn lens-utility"
+          id="btn-toggle-terminator"
+          aria-pressed="false"
+          aria-label="Toggle day and night shadow"
+          title="Day / Night — Toggle live sunlight shadow"
+        >
+          <span class="lens-circle" id="icon-terminator"></span>
+        </button>
+      </div>
+    </nav>
+
+    <!-- ── Bottom-Left: Circular Sun Dial ──────────────────────────── -->
+    <section
+      class="floating-panel sun-dial"
+      id="sun-dial"
+      role="slider"
+      tabindex="0"
+      aria-label="Month selector"
+      aria-valuemin="1"
+      aria-valuemax="12"
+      aria-valuenow="6"
+      aria-valuetext="June"
+    >
+      <div class="sun-dial-ring" id="sun-dial-ring">
+        <svg class="sun-dial-svg" viewBox="0 0 168 168" aria-hidden="true">
+          <circle class="dial-track" cx="84" cy="84" r="70" />
+          <circle class="dial-arc" id="sun-dial-arc" cx="84" cy="84" r="70" />
+        </svg>
+
+        <div class="sun-dial-notches" id="sun-dial-notches"></div>
+        <div class="sun-dial-orb" id="sun-dial-orb" aria-hidden="true"></div>
+
+        <div class="sun-dial-center">
+          <span class="current-month-name" id="current-month-name">June</span>
+          <span class="current-month-index" id="current-month-index">06 / 12</span>
+          <button
+            type="button"
+            class="play-btn"
+            id="btn-play-months"
+            aria-label="Play seasonal animation"
+            title="Play / Pause (Space)"
+          ></button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ── Bottom: Compact Horizontal Legend ───────────────────────── -->
+    <section class="floating-panel atlas-legend" id="atlas-legend" aria-label="Color scale legend">
+      <div class="legend-header">
+        <span class="legend-title" id="legend-title">Sunshine</span>
+        <span class="legend-unit" id="legend-unit">kWh/m²/day</span>
+      </div>
+      <div class="legend-bar" id="legend-bar"></div>
+      <div class="legend-ticks" id="legend-ticks"></div>
+    </section>
+
+    <!-- ── Grid Loading Pill ───────────────────────────────────────── -->
+    <div class="floating-panel atlas-loading" id="atlas-loading" role="status">
+      <span class="loading-skeleton-dot" aria-hidden="true"></span>
+      <span>Loading climate atlas...</span>
+    </div>
+
+    <!-- ── Floating Click Panel (Desktop bottom-right / Mobile Sheet) -->
+    <aside
+      class="floating-panel click-panel"
+      id="click-panel"
+      aria-label="Site solar estimate"
+      aria-hidden="true"
+    >
+      <!-- Mobile drag handle -->
+      <div class="sheet-handle-bar" id="sheet-handle-bar" aria-hidden="true">
+        <span class="sheet-handle-pill"></span>
+      </div>
+
+      <!-- Header -->
+      <div class="panel-header" id="panel-header">
+        <div class="panel-place-wrap">
+          <h2 class="panel-place-title" id="card-place-title">Selected location</h2>
+          <p class="panel-coords" id="coords-display">0.0°N 0.0°E</p>
+        </div>
+        <div class="panel-header-actions">
+          <button
+            type="button"
+            class="icon-btn-sm"
+            id="btn-collapse-panel"
+            aria-label="Collapse panel"
+            aria-expanded="true"
+            title="Collapse / expand"
+          ></button>
+          <button
+            type="button"
+            class="icon-btn-sm"
+            id="btn-close-card"
+            aria-label="Close panel"
+            title="Close (Esc)"
+          ></button>
+        </div>
+      </div>
+
+      <!-- Scrollable Body -->
+      <div class="panel-scroll" id="panel-scroll">
+        <!-- Skeleton State while PVWatts loads -->
+        <div class="panel-skeleton hidden" id="panel-skeleton" aria-hidden="true">
+          <div class="skel-hero">
+            <div class="skel-lines">
+              <div class="skel-bar w-60 h-32"></div>
+              <div class="skel-bar w-40 h-14"></div>
+            </div>
+            <div class="skel-circle"></div>
+          </div>
+          <div class="skel-controls">
+            <div class="skel-bar w-100 h-36"></div>
+          </div>
+          <div class="skel-chart">
+            <div class="skel-bar h-60"></div>
+            <div class="skel-bar h-80"></div>
+            <div class="skel-bar h-100"></div>
+            <div class="skel-bar h-70"></div>
+            <div class="skel-bar h-90"></div>
+            <div class="skel-bar h-50"></div>
+          </div>
+        </div>
+
+        <!-- Friendly Error State with Retry -->
+        <div class="panel-error hidden" id="panel-error" role="alert">
+          <p class="panel-error-msg" id="panel-error-msg">
+            Could not fetch the solar production estimate right now.
+          </p>
+          <button type="button" class="btn-retry" id="btn-retry-estimate">
+            <span id="retry-btn-icon" aria-hidden="true"></span>
+            <span>Retry</span>
+          </button>
+        </div>
+
+        <!-- Loaded Content -->
+        <div class="panel-content" id="panel-content">
+          <!-- Hero Row: Annual Output + Sun-Score Gauge -->
+          <div class="panel-hero-row">
+            <div class="hero-output">
+              <span class="hero-label">Estimated annual output</span>
+              <div class="hero-number-line">
+                <span class="hero-number" id="annual-kwh-value">—</span>
+                <span class="hero-unit">kWh/year</span>
+              </div>
+            </div>
+
+            <div class="sun-score-box" id="sun-score-box" title="Annual solar potential score (0–100)">
+              <svg class="score-svg" viewBox="0 0 88 88" aria-hidden="true">
+                <circle class="score-track" cx="44" cy="44" r="36" />
+                <circle class="score-ring" id="sun-score-ring" cx="44" cy="44" r="36" />
+              </svg>
+              <div class="score-center">
+                <span class="score-value" id="sun-score-value">—</span>
+                <span class="score-tier" id="sun-score-tier">Score</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Controls Row: System Capacity + Save -->
+          <div class="panel-controls-row">
+            <div class="control-group name-group">
+              <label for="location-name" class="sr-only">Location name</label>
+              <input
+                type="text"
+                id="location-name"
+                placeholder="Label (e.g. Home Roof)"
+                maxlength="80"
+                autocomplete="off"
+              />
+            </div>
+
+            <div class="control-group cap-group">
+              <label for="system-capacity" class="cap-label">Size</label>
+              <div class="capacity-wrap">
+                <input
+                  type="number"
+                  id="system-capacity"
+                  value="4"
+                  min="0.5"
+                  max="500"
+                  step="0.5"
+                />
+                <span class="unit-tag">kW</span>
+              </div>
+            </div>
+
+            <button type="button" class="btn-save" id="btn-save" disabled>
+              <span id="save-btn-icon" aria-hidden="true"></span>
+              <span>Save</span>
+            </button>
+          </div>
+
+          <!-- 12-Month Chart -->
+          <div class="panel-chart-block" id="chart-area">
+            <div class="chart-heading-row">
+              <h3>Monthly production</h3>
+              <span class="chart-peak-tag" id="chart-location-label">—</span>
+            </div>
+            <div id="chart-placeholder">
+              Click anywhere on Earth to see the 12-month output curve
+            </div>
+            <div id="chart-container">
+              <canvas id="solar-chart"></canvas>
+            </div>
+          </div>
+
+          <!-- Collapsible More Details (closed by default) -->
+          <details class="more-details" id="more-details">
+            <summary class="more-details-summary">
+              <span>More details</span>
+              <span class="summary-chevron" id="more-chevron" aria-hidden="true"></span>
+            </summary>
+
+            <div class="more-details-body">
+              <div class="detail-row">
+                <span>Capacity factor</span>
+                <strong id="detail-cap-factor">—</strong>
+              </div>
+              <div class="detail-row">
+                <span>Annual average sun</span>
+                <strong id="detail-solrad">—</strong>
+              </div>
+              <div class="detail-row">
+                <span><span id="snapshot-month-label">June</span> sunshine</span>
+                <strong id="snap-irr">—</strong>
+              </div>
+              <div class="detail-row">
+                <span>Cloud cover</span>
+                <strong id="snap-cloud">—</strong>
+              </div>
+              <div class="detail-row">
+                <span>Air temperature</span>
+                <strong id="snap-temp">—</strong>
+              </div>
+            </div>
+          </details>
+        </div>
+      </div>
+    </aside>
   </main>
 
-  <!-- ================================================================
-       FOOTER
-       ================================================================ -->
-  <footer class="site-footer">
-    <strong>EcoGrid</strong>&nbsp;— Solar production data powered by the
-    <strong>NREL PVWatts v8 API</strong>. Estimates are based on real climate
-    and irradiance data.&nbsp;
-    <a href="https://pvwatts.nrel.gov" target="_blank" rel="noopener">pvwatts.nrel.gov</a>.
-  </footer>
-
-  <!-- ================================================================
-       TOAST CONTAINER
-       ================================================================ -->
+  <!-- ── Toast Container ───────────────────────────────────────────── -->
   <div id="toast-container" aria-live="polite"></div>
 
   <!-- ================================================================
-       SCRIPTS — placed at end of body for guaranteed load order:
-       Leaflet → Chart.js → chart.js → map.js
-       (no `defer` needed; position alone ensures CDN libs are ready)
+       SCRIPTS
        ================================================================ -->
-
-  <!-- Leaflet JS -->
   <script
-    src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
-    integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo="
+    src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"
     crossorigin="anonymous"
   ></script>
 
-  <!-- Chart.js v4 -->
   <script
     src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"
     crossorigin="anonymous"
   ></script>
 
-  <!-- App scripts -->
+  <script src="/static/js/icons.js"></script>
+  <script src="/static/js/layers.js"></script>
+  <script src="/static/js/gazetteer.js"></script>
+  <script src="/static/js/terminator.js"></script>
+  <script src="/static/js/heatmap.js"></script>
+  <script src="/static/js/timeline.js"></script>
   <script src="/static/js/chart.js"></script>
   <script src="/static/js/map.js"></script>
 

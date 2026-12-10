@@ -18,6 +18,7 @@ env/
 
 # ── Database (auto-created at runtime) ────────────────
 database/ecogrid.db
+scripts/.grid_checkpoint.json
 
 # ── Tunnel / local dev tools ──────────────────────────
 cloudflared.exe

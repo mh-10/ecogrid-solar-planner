@@ -1,136 +1,1039 @@
 /**
  * static/js/map.js
- * Leaflet initialisation and map interaction logic for EcoGrid.
+ * Main observatory controller for EcoGrid Solar Observatory (MapLibre GL JS).
  *
- * Responsibilities:
- *   - Mount a Leaflet map centred on the continental US
- *   - On map click → fetch /api/solar-data → drop marker → update chart & UI
- *   - "Save Location" button → POST /api/locations → refresh saved list
- *   - Load and render the saved-locations list on startup
- *   - Clicking a saved item re-fetches and re-renders that location
- *   - DELETE button removes a location via the API
+ * Implements:
+ *   - Quiet dark basemap + English-only zoom-tiered label decluttering
+ *   - GPU SolarHeatmapLayer + optional Isolines & Day/Night Terminator (OFF by default)
+ *   - Brand + Live/Waking/Offline Status Pill with hover/tap popover
+ *   - Compact Place Readout Card (hover + selection states)
+ *   - Vertical Lens Dock + Top-Right Saved Locations popover + Zoom controls
+ *   - Circular Sun Dial + Compact Horizontal Legend
+ *   - Floating Click Panel (desktop 380px bottom-right, mobile peek/expanded sheet)
+ *   - Full Lucide icon set via EcoIcons (zero emojis)
  */
 
+const MAP_CENTER = [-10.0, 26.0];
+const MAP_ZOOM   = 2.1;
+const API_BASE   = "/api";
+const BASEMAP_STYLE_URL = "https://tiles.openfreemap.org/styles/dark";
+
+let _map              = null;
+let _heatmap          = null;
+let _timeline         = null;
+let _activeMarker     = null;
+let _activePopup      = null;
+let _selectedLat      = null;
+let _selectedLon      = null;
+let _selectedName     = null;
+let _lastAnnualKwh    = 0;
+let _lastScore        = 0;
+let _lastReadoutVal   = null;
+let _annualAnimId     = null;
+let _scoreAnimId      = null;
+let _hoverRaf         = null;
+let _lastMouseEvt     = null;
+let _hoverActive      = false;
+let _lastTipKey       = "";
+let _showTerminator   = false; // OFF by default on load
+let _terminatorTimer  = null;
+
+// Status & health check tracking
+let _statusState       = "waking"; // "live" | "waking" | "offline"
+let _lastSuccessTs     = null;
+let _pendingRequests   = 0;
+let _wakingTimer       = null;
+let _popoverHoverTimer = null;
+
 /* ============================================================
-   Constants & module-level state
+   Icons Bootstrap (Lucide SVG via EcoIcons)
    ============================================================ */
-const MAP_CENTER   = [39.5, -98.35];   // geographic centre of the contiguous US
-const MAP_ZOOM     = 4;
-const API_BASE     = "/api";
-
-let _map           = null;   // Leaflet map instance
-let _activeMarker  = null;   // currently placed marker
-let _selectedLat   = null;
-let _selectedLon   = null;
-let _lastPayload   = null;   // last /api/solar-data response
+function mountStaticIcons() {
+  if (!window.EcoIcons) return;
+  const setHtml = (id, name, size) => {
+    const el = document.getElementById(id);
+    if (el) el.innerHTML = window.EcoIcons.svg(name, size);
+  };
+  setHtml("brand-icon", "observatory", 20);
+  setHtml("readout-chip-icon", "calendar", 12);
+  setHtml("saved-btn-icon", "bookmark", 18);
+  setHtml("btn-close-saved-popover", "close", 14);
+  setHtml("icon-contours", "isolines", 18);
+  setHtml("icon-terminator", "terminator", 18);
+  setHtml("btn-collapse-panel", "chevron-down", 16);
+  setHtml("btn-close-card", "close", 16);
+  setHtml("retry-btn-icon", "refresh", 14);
+  setHtml("save-btn-icon", "save", 14);
+  setHtml("more-chevron", "chevron-down", 14);
+}
 
 /* ============================================================
-   Initialise Leaflet map
+   Build Quiet Desaturated Dark Basemap + English Decluttered Labels
    ============================================================ */
-function initMap() {
-  _map = L.map("map", { zoomControl: true }).setView(MAP_CENTER, MAP_ZOOM);
+async function buildQuietBaseStyle() {
+  try {
+    const res = await fetch(BASEMAP_STYLE_URL);
+    if (!res.ok) throw new Error(`Style HTTP ${res.status}`);
+    const style = await res.json();
 
-  // OpenStreetMap tile layer
-  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-    attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+    const englishTextExpr = [
+      "coalesce",
+      ["get", "name:en"],
+      ["get", "name:latin"],
+      ["get", "name"],
+    ];
+
+    for (const layer of style.layers) {
+      const id = layer.id || "";
+      const paint = layer.paint || (layer.paint = {});
+      const layout = layer.layout || (layer.layout = {});
+
+      if (id === "background") {
+        paint["background-color"] = "#0c0f17";
+      } else if (id === "water") {
+        paint["fill-color"] = "#050914";
+      } else if (id.startsWith("landcover_") || id.startsWith("landuse_")) {
+        paint["fill-color"] = "#10141e";
+        paint["fill-opacity"] = 0.35;
+      } else if (id === "waterway") {
+        paint["line-color"] = "#0b1322";
+        paint["line-opacity"] = 0.4;
+      } else if (id === "building") {
+        paint["fill-color"] = "#141923";
+        paint["fill-opacity"] = 0.4;
+      } else if (
+        id.startsWith("highway_") ||
+        id.startsWith("aeroway") ||
+        id.startsWith("railway") ||
+        id.startsWith("road_")
+      ) {
+        if (layer.type === "line") {
+          paint["line-color"] = "#1a202f";
+          paint["line-opacity"] = 0.36;
+        } else if (layer.type === "fill") {
+          paint["fill-color"] = "#141925";
+        } else if (layer.type === "symbol") {
+          layer.minzoom = Math.max(layer.minzoom || 0, 11);
+        }
+      } else if (id === "boundary_state") {
+        paint["line-color"] = "rgba(255, 255, 255, 0.10)";
+        layer.minzoom = 4;
+      } else if (id.startsWith("boundary_country")) {
+        paint["line-color"] = "rgba(255, 255, 255, 0.22)";
+      } else if (id === "water_name") {
+        layout["text-field"] = englishTextExpr;
+        paint["text-color"] = "rgba(255, 255, 255, 0.34)";
+        paint["text-halo-color"] = "rgba(8, 10, 18, 0.65)";
+        paint["text-halo-width"] = 0.9;
+      } else if (id.startsWith("place_")) {
+        layout["text-field"] = englishTextExpr;
+        paint["text-color"] = "rgba(255, 255, 255, 0.55)";
+        paint["text-halo-color"] = "rgba(8, 10, 18, 0.75)";
+        paint["text-halo-width"] = 1.0;
+
+        if (id.startsWith("place_country")) {
+          layout["text-letter-spacing"] = 0.14;
+          layout["text-size"] = ["interpolate", ["linear"], ["zoom"], 1, 10, 5, 13];
+          layer.minzoom = 1;
+        } else if (id === "place_city_large" || id === "place_city") {
+          layout["text-size"] = ["interpolate", ["linear"], ["zoom"], 4, 10, 8, 13];
+          layer.minzoom = 4;
+        } else if (id === "place_state") {
+          layout["text-size"] = 10;
+          layer.minzoom = 6;
+        } else if (id === "place_town") {
+          layer.minzoom = 7;
+        } else {
+          // place_village, place_suburb, place_other
+          layer.minzoom = 10;
+        }
+      }
+    }
+
+    const wnIdx = style.layers.findIndex((l) => l.id === "water_name");
+    const bIdx = style.layers.findIndex((l) => l.id === "boundary_state");
+    if (wnIdx !== -1 && bIdx !== -1 && wnIdx < bIdx) {
+      const [wnLayer] = style.layers.splice(wnIdx, 1);
+      style.layers.splice(bIdx, 0, wnLayer);
+    }
+
+    const insertAt = style.layers.findIndex((l) => l.id === "boundary_state");
+    const coastlineLayer = {
+      id: "ecogrid-coastline",
+      type: "line",
+      source: "openmaptiles",
+      "source-layer": "water",
+      paint: {
+        "line-color": "rgba(255, 255, 255, 0.22)",
+        "line-width": ["interpolate", ["linear"], ["zoom"], 1, 0.6, 6, 1.0, 12, 1.2],
+      },
+    };
+    if (insertAt !== -1) {
+      style.layers.splice(insertAt, 0, coastlineLayer);
+    } else {
+      style.layers.push(coastlineLayer);
+    }
+
+    return style;
+  } catch (err) {
+    console.warn("Falling back to default style URL:", err);
+    return BASEMAP_STYLE_URL;
+  }
+}
+
+/* ============================================================
+   Initialise MapLibre GL, WebGL Heatmap, Terminator & Sun Dial
+   ============================================================ */
+async function initAtlas() {
+  const quietStyle = await buildQuietBaseStyle();
+
+  _map = new maplibregl.Map({
+    container: "map",
+    style: quietStyle,
+    center: MAP_CENTER,
+    zoom: MAP_ZOOM,
+    minZoom: 1.35,
     maxZoom: 18,
-  }).addTo(_map);
+    maxTileCacheSize: 120,
+    renderWorldCopies: true,
+    pitchWithRotate: false,
+    dragRotate: false,
+    attributionControl: true,
+  });
 
-  _map.on("click", onMapClick);}
+  // Zoom controls on right side below Saved button, away from bottom-left Sun Dial
+  _map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
+
+  _heatmap = new SolarHeatmapLayer({
+    layerId: "irradiance",
+    monthFloat: 5.0,
+    showContours: true,
+  });
+
+  _map.on("load", () => {
+    const beforeId = _map.getLayer("ecogrid-coastline")
+      ? "ecogrid-coastline"
+      : _map.getLayer("boundary_state")
+      ? "boundary_state"
+      : undefined;
+    _map.addLayer(_heatmap, beforeId);
+    initTerminatorLayers(beforeId);
+  });
+
+  initLensDock();
+  updateLegend("irradiance");
+
+  _timeline = new AtlasSunDial({
+    initialMonth: 5, // June
+    onChange: (monthFloat) => {
+      if (_heatmap) _heatmap.setMonthFloat(monthFloat);
+      refreshPlaceReadout();
+      refreshClimateSnapshot();
+      if (typeof highlightChartMonth === "function") {
+        highlightChartMonth(Math.round(monthFloat) % 12);
+      }
+    },
+  });
+
+  loadHeatmapGrid();
+
+  _map.on("mousemove", onMapMouseMove);
+  _map.getCanvas().addEventListener("mouseleave", () => {
+    _hoverActive = false;
+    _lastMouseEvt = null;
+    refreshPlaceReadout();
+  });
+  _map.on("click", onMapClick);
+
+  initStatusPopover();
+  initSavedPopover();
+  initClickPanelControls();
+}
 
 /* ============================================================
-   Map click handler
+   Status Pill State Machine (Live / Waking up / Offline)
+   ============================================================ */
+function setStatusState(state, message = "") {
+  _statusState = state;
+  const pill = document.getElementById("status-pill");
+  const label = document.getElementById("status-label");
+  const text = document.getElementById("popover-status-text");
+
+  if (pill) {
+    pill.classList.remove("state-live", "state-waking", "state-offline");
+    pill.classList.add(`state-${state}`);
+  }
+  if (label) {
+    label.textContent =
+      state === "live" ? "Live" : state === "waking" ? "Waking up" : "Offline";
+  }
+  if (text) {
+    if (message) {
+      text.textContent = message;
+    } else if (state === "live") {
+      text.textContent = "All solar estimation and climate services are connected.";
+    } else if (state === "waking") {
+      text.textContent = "Server is waking up. Requests may take a few seconds.";
+    } else {
+      text.textContent = "Connection interrupted. Saved map layers remain available.";
+    }
+  }
+  if (state === "live") {
+    _lastSuccessTs = Date.now();
+    updateRelativeTimeLabel();
+  }
+}
+
+function updateRelativeTimeLabel() {
+  const el = document.getElementById("popover-last-updated");
+  if (!el) return;
+  if (!_lastSuccessTs) {
+    el.textContent = "pending";
+    return;
+  }
+  const sec = Math.max(0, Math.floor((Date.now() - _lastSuccessTs) / 1000));
+  if (sec < 5) el.textContent = "just now";
+  else if (sec < 60) el.textContent = `${sec}s ago`;
+  else el.textContent = `${Math.floor(sec / 60)}m ago`;
+}
+
+async function trackedApiFetch(url, options = {}) {
+  _pendingRequests++;
+  if (!_wakingTimer && _statusState !== "offline") {
+    _wakingTimer = setTimeout(() => {
+      if (_pendingRequests > 0) setStatusState("waking");
+    }, 3000);
+  }
+
+  try {
+    const res = await fetch(url, options);
+    if (res.status === 502 || res.status === 503 || res.status === 504) {
+      setStatusState("waking", "Backend is warming up. Please wait a moment.");
+    } else if (!res.ok) {
+      setStatusState("offline");
+    } else {
+      setStatusState("live");
+    }
+    return res;
+  } catch (err) {
+    setStatusState("offline");
+    checkHealthLight();
+    throw err;
+  } finally {
+    _pendingRequests = Math.max(0, _pendingRequests - 1);
+    if (_pendingRequests === 0 && _wakingTimer) {
+      clearTimeout(_wakingTimer);
+      _wakingTimer = null;
+    }
+  }
+}
+
+async function checkHealthLight() {
+  try {
+    const res = await fetch("/api/status");
+    const data = await res.json();
+    if (res.ok) {
+      setStatusState(
+        "live",
+        data.mode === "live"
+          ? "Connected to live NREL PVWatts v8 and local climate grid."
+          : "Server online using local solar simulator and NASA POWER grid."
+      );
+    } else {
+      setStatusState("waking");
+    }
+  } catch {
+    setStatusState("offline");
+  }
+}
+
+function initStatusPopover() {
+  const wrap = document.getElementById("status-wrap");
+  const pill = document.getElementById("status-pill");
+  const pop  = document.getElementById("status-popover");
+  if (!wrap || !pill || !pop) return;
+
+  let pinnedOpen = false;
+  let suppressHoverUntilLeave = false;
+
+  const setOpen = (open) => {
+    pop.classList.toggle("hidden", !open);
+    pill.setAttribute("aria-expanded", open ? "true" : "false");
+    if (open) updateRelativeTimeLabel();
+  };
+
+  pill.addEventListener("click", (e) => {
+    e.stopPropagation();
+    pinnedOpen = !pinnedOpen;
+    if (pinnedOpen) {
+      suppressHoverUntilLeave = false;
+      setOpen(true);
+    } else {
+      suppressHoverUntilLeave = true;
+      setOpen(false);
+    }
+  });
+
+  wrap.addEventListener("mouseenter", () => {
+    clearTimeout(_popoverHoverTimer);
+    if (!suppressHoverUntilLeave) setOpen(true);
+  });
+  wrap.addEventListener("mouseleave", () => {
+    suppressHoverUntilLeave = false;
+    if (pinnedOpen) return;
+    _popoverHoverTimer = setTimeout(() => {
+      if (!pinnedOpen) setOpen(false);
+    }, 160);
+  });
+
+  document.addEventListener("click", (e) => {
+    if (!wrap.contains(e.target)) {
+      pinnedOpen = false;
+      setOpen(false);
+    }
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") {
+      pinnedOpen = false;
+      setOpen(false);
+    }
+  });
+
+  setInterval(updateRelativeTimeLabel, 15000);
+}
+
+/* ============================================================
+   Saved Locations Top-Right Popover
+   ============================================================ */
+function initSavedPopover() {
+  const wrap     = document.getElementById("top-right-saved");
+  const btn      = document.getElementById("btn-saved-toggle");
+  const pop      = document.getElementById("saved-popover");
+  const closeBtn = document.getElementById("btn-close-saved-popover");
+  if (!wrap || !btn || !pop) return;
+
+  const setOpen = (open) => {
+    pop.classList.toggle("hidden", !open);
+    btn.setAttribute("aria-expanded", open ? "true" : "false");
+  };
+
+  btn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    setOpen(pop.classList.contains("hidden"));
+  });
+  if (closeBtn) {
+    closeBtn.addEventListener("click", () => setOpen(false));
+  }
+  document.addEventListener("click", (e) => {
+    if (!wrap.contains(e.target)) setOpen(false);
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") setOpen(false);
+  });
+}
+
+/* ============================================================
+   Live Day/Night Terminator (OFF by default)
+   ============================================================ */
+function initTerminatorLayers(beforeId) {
+  if (!window.SolarTerminator || !_map) return;
+
+  _map.addSource("ecogrid-terminator", {
+    type: "geojson",
+    data: window.SolarTerminator.buildGeoJSON(new Date()),
+  });
+
+  const initialVis = _showTerminator ? "visible" : "none";
+
+  _map.addLayer(
+    {
+      id: "ecogrid-terminator-night",
+      type: "fill",
+      source: "ecogrid-terminator",
+      layout: { visibility: initialVis },
+      filter: ["==", ["get", "kind"], "night"],
+      paint: { "fill-color": "#020510", "fill-opacity": 0.40 },
+    },
+    beforeId
+  );
+
+  _map.addLayer(
+    {
+      id: "ecogrid-terminator-line",
+      type: "line",
+      source: "ecogrid-terminator",
+      layout: { visibility: initialVis },
+      filter: ["==", ["get", "kind"], "twilight"],
+      paint: { "line-color": "rgba(255, 184, 77, 0.25)", "line-width": 1.2 },
+    },
+    beforeId
+  );
+
+  if (_terminatorTimer) clearInterval(_terminatorTimer);
+  _terminatorTimer = setInterval(() => {
+    const src = _map && _map.getSource("ecogrid-terminator");
+    if (src && _showTerminator) src.setData(window.SolarTerminator.buildGeoJSON(new Date()));
+  }, 60000);
+}
+
+function setTerminatorVisible(visible) {
+  _showTerminator = Boolean(visible);
+  const vis = _showTerminator ? "visible" : "none";
+  if (_map && _map.getLayer("ecogrid-terminator-night")) {
+    _map.setLayoutProperty("ecogrid-terminator-night", "visibility", vis);
+  }
+  if (_map && _map.getLayer("ecogrid-terminator-line")) {
+    _map.setLayoutProperty("ecogrid-terminator-line", "visibility", vis);
+  }
+  if (_showTerminator && _map && _map.getSource("ecogrid-terminator")) {
+    _map.getSource("ecogrid-terminator").setData(window.SolarTerminator.buildGeoJSON(new Date()));
+  }
+}
+
+async function loadHeatmapGrid() {
+  const loader = document.getElementById("atlas-loading");
+  try {
+    await _heatmap.loadData("/data/solar-grid.json");
+    if (loader) loader.classList.add("hidden");
+    refreshPlaceReadout();
+  } catch (err) {
+    console.error("Failed to load solar grid:", err);
+    if (loader) {
+      loader.innerHTML = "<span>Could not load climate map</span>";
+    }
+    showToast("Could not load heat map grid", "error");
+  }
+}
+
+/* ============================================================
+   Vertical Lens Dock & Dynamic Legend
+   ============================================================ */
+function initLensDock() {
+  const container = document.getElementById("layer-buttons");
+  if (!container || !window.AtlasLayers) return;
+
+  container.innerHTML = "";
+  const layers = window.AtlasLayers.list();
+
+  layers.forEach((layer, idx) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = `lens-btn${idx === 0 ? " active" : ""}`;
+    btn.dataset.layerId = layer.id;
+    btn.setAttribute("role", "tab");
+    btn.setAttribute("aria-selected", idx === 0 ? "true" : "false");
+    btn.setAttribute("aria-label", layer.label);
+    btn.title = `${layer.label} — ${layer.tooltip}`;
+
+    const iconMarkup = window.EcoIcons
+      ? window.EcoIcons.svg(layer.icon, 18)
+      : layer.shortLabel;
+    btn.innerHTML = `<span class="lens-circle">${iconMarkup}</span>`;
+
+    btn.addEventListener("click", () => selectLayer(layer.id));
+    container.appendChild(btn);
+  });
+
+  const contourBtn = document.getElementById("btn-toggle-contours");
+  if (contourBtn) {
+    contourBtn.addEventListener("click", () => {
+      const next = !_heatmap.getShowContours();
+      _heatmap.setShowContours(next);
+      contourBtn.classList.toggle("active", next);
+      contourBtn.setAttribute("aria-pressed", next ? "true" : "false");
+    });
+  }
+
+  const termBtn = document.getElementById("btn-toggle-terminator");
+  if (termBtn) {
+    termBtn.addEventListener("click", () => {
+      const next = !_showTerminator;
+      setTerminatorVisible(next);
+      termBtn.classList.toggle("active", next);
+      termBtn.setAttribute("aria-pressed", next ? "true" : "false");
+    });
+  }
+}
+
+function selectLayer(layerId) {
+  const layer = window.AtlasLayers.get(layerId);
+  if (!layer) return;
+
+  document.querySelectorAll("#layer-buttons .lens-btn").forEach((btn) => {
+    const active = btn.dataset.layerId === layer.id;
+    btn.classList.toggle("active", active);
+    btn.setAttribute("aria-selected", active ? "true" : "false");
+  });
+
+  updateLegend(layer.id);
+  if (_heatmap) _heatmap.setLayer(layer.id);
+  _lastTipKey = "";
+  refreshPlaceReadout();
+}
+
+function updateLegend(layerId) {
+  const layer = window.AtlasLayers.get(layerId);
+  if (!layer) return;
+
+  const titleEl = document.getElementById("legend-title");
+  const unitEl  = document.getElementById("legend-unit");
+  const barEl   = document.getElementById("legend-bar");
+  const ticksEl = document.getElementById("legend-ticks");
+
+  if (titleEl) titleEl.textContent = layer.label;
+  if (unitEl)  unitEl.textContent  = layer.unit;
+  if (barEl)   barEl.style.background = layer.cssGradient;
+  if (ticksEl) {
+    ticksEl.innerHTML = layer.legendTicks
+      .map((t) => `<span>${t.label}</span>`)
+      .join("");
+  }
+}
+
+/* ============================================================
+   Compact Place Readout Card (Hover & Selection)
+   ============================================================ */
+function buildPercentileCopy(layerId, pct) {
+  if (pct === null || pct === undefined) return "";
+  if (layerId === "irradiance") {
+    return pct >= 50
+      ? `Sunnier than ${pct}% of places`
+      : `Darker than ${100 - pct}% of places`;
+  }
+  if (layerId === "cloud") {
+    return pct >= 50
+      ? `Cloudier than ${pct}% of places`
+      : `Clearer than ${100 - pct}% of places`;
+  }
+  if (layerId === "temp") {
+    return pct >= 50
+      ? `Warmer than ${pct}% of places`
+      : `Cooler than ${100 - pct}% of places`;
+  }
+  return `Higher than ${pct}% of places`;
+}
+
+function onMapMouseMove(e) {
+  _lastMouseEvt = e;
+  if (_hoverRaf) return;
+  _hoverRaf = requestAnimationFrame(() => {
+    _hoverRaf = null;
+    handleHoverEvent(_lastMouseEvt);
+  });
+}
+
+function handleHoverEvent(e) {
+  if (!e || !_heatmap || !_heatmap.isReady()) return;
+
+  const origTarget = e.originalEvent && e.originalEvent.target;
+  if (origTarget && origTarget.closest && origTarget.closest(".floating-panel, .maplibregl-ctrl")) {
+    _hoverActive = false;
+    refreshPlaceReadout();
+    return;
+  }
+
+  _hoverActive = true;
+  const { lat, lng } = e.lngLat;
+  const wrappedLng = ((((lng + 180) % 360) + 360) % 360) - 180;
+  const activeLayer = window.AtlasLayers.get(_heatmap.getLayerId());
+  const shortMonth = _timeline.getShortMonthName();
+  const key = `${activeLayer.id}|${shortMonth}|${lat.toFixed(1)}|${wrappedLng.toFixed(1)}`;
+  if (key === _lastTipKey) return;
+  _lastTipKey = key;
+
+  renderPlaceReadout(lat, wrappedLng, null, false);
+}
+
+function refreshPlaceReadout() {
+  if (!_heatmap || !_heatmap.isReady()) return;
+  if (_hoverActive && _lastMouseEvt && _lastMouseEvt.lngLat) {
+    const { lat, lng } = _lastMouseEvt.lngLat;
+    const wrappedLng = ((((lng + 180) % 360) + 360) % 360) - 180;
+    renderPlaceReadout(lat, wrappedLng, null, false);
+  } else if (_selectedLat !== null && _selectedLon !== null) {
+    renderPlaceReadout(_selectedLat, _selectedLon, _selectedName, true);
+  } else {
+    const card = document.getElementById("place-readout");
+    if (card) card.classList.add("idle");
+  }
+}
+
+function renderPlaceReadout(lat, lon, customName, isSelectedState) {
+  const card = document.getElementById("place-readout");
+  if (!card || !_heatmap || !_heatmap.isReady() || !_timeline) return;
+
+  const layer = window.AtlasLayers.get(_heatmap.getLayerId());
+  const val = _heatmap.sampleFieldAt(lat, lon, layer.fieldIndex);
+  const pct = _heatmap.getPercentileRank(layer.fieldIndex, val);
+
+  const place =
+    customName ||
+    (window.EcoGazetteer
+      ? window.EcoGazetteer.resolvePlaceLabel(lat, lon)
+      : "Open ocean");
+  const coordsText = window.EcoGazetteer
+    ? window.EcoGazetteer.formatCoords(lat, lon)
+    : `${lat.toFixed(1)}° ${lon.toFixed(1)}°`;
+
+  const placeEl  = document.getElementById("readout-place");
+  const coordEl  = document.getElementById("readout-coords");
+  const valEl    = document.getElementById("readout-value");
+  const unitEl   = document.getElementById("readout-unit");
+  const chipEl   = document.getElementById("readout-chip-text");
+  const fillEl   = document.getElementById("readout-pct-fill");
+  const pctLblEl = document.getElementById("readout-pct-label");
+  const expEl    = document.getElementById("readout-explanation");
+
+  if (placeEl) placeEl.textContent = place;
+  if (coordEl) coordEl.textContent = coordsText;
+  if (valEl) {
+    valEl.textContent = val !== null && !Number.isNaN(val) ? val.toFixed(layer.decimals) : "—";
+    _lastReadoutVal = val;
+  }
+  if (unitEl)   unitEl.textContent = layer.unit;
+  if (chipEl)   chipEl.textContent = `${_timeline.getMonthName()} · ${layer.label}`;
+  if (fillEl)   fillEl.style.width = `${Math.max(4, pct ?? 50)}%`;
+  if (pctLblEl) pctLblEl.textContent = buildPercentileCopy(layer.id, pct);
+
+  if (expEl) {
+    if (isSelectedState) {
+      expEl.textContent = layer.tooltip;
+      expEl.classList.remove("hidden");
+    } else {
+      expEl.classList.add("hidden");
+    }
+  }
+
+  card.classList.remove("idle");
+}
+
+/* ============================================================
+   Click Panel Controls (Collapse, Close, Esc, Mobile Drag Sheet)
+   ============================================================ */
+function initClickPanelControls() {
+  const closeBtn    = document.getElementById("btn-close-card");
+  const collapseBtn = document.getElementById("btn-collapse-panel");
+  const retryBtn    = document.getElementById("btn-retry-estimate");
+  const capInput    = document.getElementById("system-capacity");
+  const handleBar   = document.getElementById("sheet-handle-bar");
+
+  if (closeBtn) {
+    closeBtn.addEventListener("click", () => setCardOpen(false));
+  }
+
+  if (collapseBtn) {
+    collapseBtn.addEventListener("click", () => {
+      const isMobile = window.innerWidth <= 768;
+      if (isMobile) {
+        const expanded = document.body.classList.toggle("sheet-expanded");
+        collapseBtn.setAttribute("aria-expanded", expanded ? "true" : "false");
+        if (window.EcoIcons) {
+          collapseBtn.innerHTML = window.EcoIcons.svg(
+            expanded ? "chevron-down" : "chevron-up",
+            16
+          );
+        }
+      } else {
+        const collapsed = document.body.classList.toggle("panel-collapsed");
+        collapseBtn.setAttribute("aria-expanded", collapsed ? "false" : "true");
+        if (window.EcoIcons) {
+          collapseBtn.innerHTML = window.EcoIcons.svg(
+            collapsed ? "chevron-up" : "chevron-down",
+            16
+          );
+        }
+      }
+    });
+  }
+
+  if (handleBar) {
+    let startY = 0;
+    handleBar.addEventListener("pointerdown", (e) => {
+      startY = e.clientY;
+      handleBar.setPointerCapture(e.pointerId);
+    });
+    handleBar.addEventListener("pointerup", (e) => {
+      const dy = e.clientY - startY;
+      if (dy < -24) document.body.classList.add("sheet-expanded");
+      else if (dy > 24) {
+        if (document.body.classList.contains("sheet-expanded")) {
+          document.body.classList.remove("sheet-expanded");
+        } else {
+          setCardOpen(false);
+        }
+      } else {
+        document.body.classList.toggle("sheet-expanded");
+      }
+    });
+  }
+
+  if (retryBtn) {
+    retryBtn.addEventListener("click", () => {
+      if (_selectedLat !== null && _selectedLon !== null) {
+        fetchAndRenderEstimate(_selectedLat, _selectedLon, _selectedName);
+      }
+    });
+  }
+
+  if (capInput) {
+    capInput.addEventListener("change", () => {
+      if (_selectedLat !== null && _selectedLon !== null) {
+        fetchAndRenderEstimate(_selectedLat, _selectedLon, _selectedName);
+      }
+    });
+  }
+
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && document.body.classList.contains("card-open")) {
+      setCardOpen(false);
+    }
+  });
+}
+
+function setCardOpen(open) {
+  document.body.classList.toggle("card-open", open);
+  if (open) {
+    document.body.classList.remove("panel-collapsed");
+  } else {
+    document.body.classList.remove("sheet-expanded");
+  }
+  const panel = document.getElementById("click-panel");
+  if (panel) panel.setAttribute("aria-hidden", open ? "false" : "true");
+
+  const collapseBtn = document.getElementById("btn-collapse-panel");
+  if (collapseBtn && window.EcoIcons) {
+    const isMobile = window.innerWidth <= 768;
+    const expanded = isMobile ? document.body.classList.contains("sheet-expanded") : true;
+    collapseBtn.innerHTML = window.EcoIcons.svg(
+      expanded ? "chevron-down" : "chevron-up",
+      16
+    );
+    collapseBtn.setAttribute("aria-expanded", expanded ? "true" : "false");
+  }
+}
+
+function setPanelLoadingState(state, errMsg = "") {
+  const skel    = document.getElementById("panel-skeleton");
+  const errBox  = document.getElementById("panel-error");
+  const content = document.getElementById("panel-content");
+  const msgEl   = document.getElementById("panel-error-msg");
+
+  if (skel)    skel.classList.toggle("hidden", state !== "loading");
+  if (errBox)  errBox.classList.toggle("hidden", state !== "error");
+  if (content) content.classList.toggle("hidden", state !== "ready");
+  if (msgEl && errMsg) msgEl.textContent = errMsg;
+}
+
+/* ============================================================
+   Map Click -> Pan Pin Clear + Fetch PVWatts + Render Click Panel
    ============================================================ */
 async function onMapClick(e) {
-  const { lat, lng } = e.latlng;
+  const { lat, lng } = e.lngLat;
+  const wrappedLng = ((((lng + 180) % 360) + 360) % 360) - 180;
   _selectedLat = lat;
-  _selectedLon = lng;
+  _selectedLon = wrappedLng;
+  _selectedName = window.EcoGazetteer
+    ? window.EcoGazetteer.resolvePlaceLabel(lat, wrappedLng)
+    : "Selected location";
 
-  // Update coordinate display immediately
-  setCoordDisplay(lat, lng);
+  _hoverActive = false;
+  setCardOpen(true);
+  setCoordDisplay(lat, wrappedLng, _selectedName);
+  renderPlaceReadout(lat, wrappedLng, _selectedName, true);
+  refreshClimateSnapshot();
 
-  // Show spinner
-  setSpinner(true);
+  // Gently pan map so the glowing pin stays unobstructed above/left of the panel
+  const isMobile = window.innerWidth <= 768;
+  _map.easeTo({
+    center: [wrappedLng, lat],
+    padding: isMobile
+      ? { top: 80, bottom: Math.round(window.innerHeight * 0.34), left: 24, right: 64 }
+      : { top: 80, bottom: Math.round(window.innerHeight * 0.25), left: 40, right: 440 },
+    duration: 400,
+  });
+
+  await fetchAndRenderEstimate(lat, wrappedLng, _selectedName);
+}
+
+async function fetchAndRenderEstimate(lat, lon, displayName) {
+  setPanelLoadingState("loading");
   clearSolarChart();
+  const saveBtn = document.getElementById("btn-save");
+  if (saveBtn) saveBtn.disabled = true;
 
   try {
     const capacity = getCapacityInput();
-    const url = `${API_BASE}/solar-data?lat=${lat}&lon=${lng}&system_capacity=${capacity}`;
-    const res  = await fetch(url);
+    const url = `${API_BASE}/solar-data?lat=${lat}&lon=${lon}&system_capacity=${capacity}`;
+    const res = await trackedApiFetch(url);
 
-    if (!res.ok) throw new Error(`Server error ${res.status}`);
+    if (!res.ok) throw new Error(`Server returned status ${res.status}`);
     const data = await res.json();
 
     if (data.errors && data.errors.length) {
       throw new Error(data.errors.join("; "));
     }
 
-    _lastPayload = data;
     const outputs = data.outputs;
+    const activeMonth = _timeline ? Math.round(_timeline.monthFloat) % 12 : 5;
 
-    // Drop / move marker
-    placeMarker(lat, lng, outputs.ac_annual);
-
-    // Update chart
-    renderSolarChart(outputs.ac_monthly, `${lat.toFixed(4)}, ${lng.toFixed(4)}`);
-
-    // Update annual badge
+    setPanelLoadingState("ready");
+    placeMarker(lat, lon, outputs.ac_annual);
+    renderSolarChart(outputs.ac_monthly, displayName, activeMonth);
     setAnnualBadge(outputs.ac_annual);
+    updateSunScoreGauge(outputs.ac_annual, capacity, outputs.solrad_annual);
+    updateMoreDetails(outputs);
 
-    // Enable save button
-    document.getElementById("btn-save").disabled = false;
-
+    if (saveBtn) saveBtn.disabled = false;
   } catch (err) {
-    showToast(`Error: ${err.message}`, "error");
+    setPanelLoadingState(
+      "error",
+      "Could not reach the solar calculator right now. Check connection and try again."
+    );
     console.error(err);
-  } finally {
-    setSpinner(false);
   }
 }
 
-/* ============================================================
-   Marker management
-   ============================================================ */
-function placeMarker(lat, lon, annualKwh) {
-  if (_activeMarker) _map.removeLayer(_activeMarker);
+function updateMoreDetails(outputs) {
+  const capEl = document.getElementById("detail-cap-factor");
+  const solEl = document.getElementById("detail-solrad");
+  if (capEl) {
+    capEl.textContent =
+      typeof outputs.capacity_factor === "number"
+        ? `${outputs.capacity_factor.toFixed(1)}%`
+        : "—";
+  }
+  if (solEl) {
+    solEl.textContent =
+      typeof outputs.solrad_annual === "number"
+        ? `${outputs.solrad_annual.toFixed(2)} kWh/m²/day`
+        : "—";
+  }
+}
 
-  const icon = L.divIcon({
-    className: "",
-    html: `<div style="
-             width:18px; height:18px; border-radius:50%;
-             background: #f59e0b; border: 3px solid #fff;
-             box-shadow: 0 0 8px rgba(245,158,11,0.7);">
-           </div>`,
-    iconSize: [18, 18],
-    iconAnchor: [9, 9],
-  });
+function refreshClimateSnapshot() {
+  if (_selectedLat === null || _selectedLon === null || !_heatmap || !_heatmap.isReady()) return;
+  const sample = _heatmap.sampleAllAt(_selectedLat, _selectedLon);
+  if (!sample) return;
 
-  _activeMarker = L.marker([lat, lon], { icon })
-    .addTo(_map)
-    .bindPopup(
-      `<b>Solar Estimate</b><br>
-       <small>${lat.toFixed(4)}, ${lon.toFixed(4)}</small><br>
-       <span style="color:#f59e0b; font-weight:700;">
-         ${annualKwh.toFixed(0)} kWh/yr
-       </span>`
-    )
-    .openPopup();
+  const mName = document.getElementById("snapshot-month-label");
+  const irrEl = document.getElementById("snap-irr");
+  const cldEl = document.getElementById("snap-cloud");
+  const tmpEl = document.getElementById("snap-temp");
+
+  if (mName) mName.textContent = _timeline.getMonthName();
+  if (irrEl) irrEl.textContent = window.AtlasLayers.get("irradiance").format(sample.irradiance);
+  if (cldEl) cldEl.textContent = window.AtlasLayers.get("cloud").format(sample.cloud);
+  if (tmpEl) tmpEl.textContent = window.AtlasLayers.get("temp").format(sample.temp);
 }
 
 /* ============================================================
-   Save Location
+   Sun-Score Gauge (0–100)
+   ============================================================ */
+function updateSunScoreGauge(acAnnual, systemKw, solradAnnual) {
+  const ringEl = document.getElementById("sun-score-ring");
+  const valEl  = document.getElementById("sun-score-value");
+  const tierEl = document.getElementById("sun-score-tier");
+  if (!ringEl || !valEl || !tierEl) return;
+
+  const specificYield = (acAnnual || 0) / Math.max(0.5, systemKw || 4);
+  const rawScore = ((specificYield - 350) / (1950 - 350)) * 100;
+  const fallbackScore = typeof solradAnnual === "number" ? (solradAnnual / 7.2) * 100 : 0;
+  const targetScore = Math.max(0, Math.min(100, Math.round(rawScore || fallbackScore)));
+
+  let tier = "Low";
+  let color = "#7dd3fc";
+  if (targetScore >= 82) {
+    tier = "High";
+    color = "#FFB84D";
+  } else if (targetScore >= 60) {
+    tier = "Strong";
+    color = "#FFB84D";
+  } else if (targetScore >= 40) {
+    tier = "Moderate";
+    color = "#F4F1EA";
+  }
+
+  tierEl.textContent = tier;
+  tierEl.style.color = color;
+  ringEl.style.stroke = color;
+
+  const circ = 226.19; // 2 * PI * 36
+  ringEl.style.strokeDashoffset = String((circ * (1 - targetScore / 100)).toFixed(1));
+
+  const start = _lastScore;
+  _lastScore = targetScore;
+  if (_scoreAnimId) cancelAnimationFrame(_scoreAnimId);
+
+  const reducedMotion =
+    window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (reducedMotion) {
+    valEl.textContent = String(targetScore);
+    return;
+  }
+
+  const t0 = performance.now();
+  const duration = 240;
+  const tick = (now) => {
+    const p = Math.min(1, (now - t0) / duration);
+    const eased = 1 - Math.pow(1 - p, 3);
+    valEl.textContent = String(Math.round(start + (targetScore - start) * eased));
+    if (p < 1) _scoreAnimId = requestAnimationFrame(tick);
+    else _scoreAnimId = null;
+  };
+  _scoreAnimId = requestAnimationFrame(tick);
+}
+
+/* ============================================================
+   Marker Management
+   ============================================================ */
+function placeMarker(lat, lon, annualKwh) {
+  if (_activePopup)  _activePopup.remove();
+  if (_activeMarker) _activeMarker.remove();
+
+  const el = document.createElement("div");
+  el.style.cssText = `
+    width: 16px; height: 16px; border-radius: 50%;
+    background: #FFB84D;
+    border: 2.5px solid #080A12;
+    box-shadow: 0 0 0 4px rgba(255,184,77,0.28), 0 0 14px rgba(255,184,77,0.75);
+    cursor: pointer;
+  `;
+
+  const coordsText = window.EcoGazetteer
+    ? window.EcoGazetteer.formatCoords(lat, lon)
+    : `${lat.toFixed(2)}° ${lon.toFixed(2)}°`;
+
+  _activePopup = new maplibregl.Popup({ offset: 12, closeOnClick: false }).setHTML(
+    `<div style="min-width:130px; font-family:Inter,sans-serif;">
+       <div style="font-weight:600; font-size:12px; color:#F4F1EA;">${_selectedName || "Selected location"}</div>
+       <div style="font-size:11px; color:#A8A39A; margin:2px 0 4px; font-variant-numeric:tabular-nums;">${coordsText}</div>
+       <div style="font-family:Sora,sans-serif; color:#FFB84D; font-weight:600; font-size:14px; font-variant-numeric:tabular-nums;">
+         ${Math.round(annualKwh).toLocaleString()} kWh/yr
+       </div>
+     </div>`
+  );
+
+  _activeMarker = new maplibregl.Marker({ element: el })
+    .setLngLat([lon, lat])
+    .setPopup(_activePopup)
+    .addTo(_map);
+}
+
+/* ============================================================
+   Save / Load / Delete Saved Locations
    ============================================================ */
 async function saveLocation() {
   if (_selectedLat === null || _selectedLon === null) return;
 
   const nameInput = document.getElementById("location-name");
-  const name = nameInput.value.trim() || `Location (${_selectedLat.toFixed(3)}, ${_selectedLon.toFixed(3)})`;
+  const name = nameInput.value.trim() || _selectedName || "Saved location";
   const capacity = getCapacityInput();
 
-  document.getElementById("btn-save").disabled = true;
+  const saveBtn = document.getElementById("btn-save");
+  if (saveBtn) saveBtn.disabled = true;
 
   try {
-    const res = await fetch(`${API_BASE}/locations`, {
+    const res = await trackedApiFetch(`${API_BASE}/locations`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -144,40 +1047,38 @@ async function saveLocation() {
     if (!res.ok) throw new Error(`Server error ${res.status}`);
     const saved = await res.json();
 
-    showToast(`✓ Saved "${saved.name}"`, "success");
+    showToast(`Saved "${saved.name}"`, "success");
     nameInput.value = "";
     loadSavedLocations();
-
   } catch (err) {
     showToast(`Save failed: ${err.message}`, "error");
     console.error(err);
   } finally {
-    document.getElementById("btn-save").disabled = false;
+    if (saveBtn) saveBtn.disabled = false;
   }
 }
 
-/* ============================================================
-   Load & render saved locations list
-   ============================================================ */
 async function loadSavedLocations() {
-  const listEl = document.getElementById("saved-locations");
-  listEl.innerHTML = `<p class="empty-state">Loading…</p>`;
+  const listEl  = document.getElementById("saved-locations");
+  const countEl = document.getElementById("saved-count-pill");
+  listEl.innerHTML = `<p class="empty-state">Loading...</p>`;
 
   try {
-    const res = await fetch(`${API_BASE}/locations`);
+    const res = await trackedApiFetch(`${API_BASE}/locations`);
     if (!res.ok) throw new Error(`Server error ${res.status}`);
     const locations = await res.json();
 
+    if (countEl) countEl.textContent = String(locations.length);
+
     if (locations.length === 0) {
-      listEl.innerHTML = `<p class="empty-state">No saved locations yet.<br>Click the map to begin.</p>`;
+      listEl.innerHTML = `<p class="empty-state">No saved locations yet. Click anywhere on the map to save one.</p>`;
       return;
     }
 
     listEl.innerHTML = "";
     locations.forEach((loc) => renderSavedItem(loc, listEl));
-
   } catch (err) {
-    listEl.innerHTML = `<p class="empty-state">Failed to load.</p>`;
+    listEl.innerHTML = `<p class="empty-state">Could not load saved spots.</p>`;
     console.error(err);
   }
 }
@@ -187,23 +1088,30 @@ function renderSavedItem(loc, container) {
   item.className = "saved-item";
   item.dataset.id = loc.id;
 
-  const kwh = loc.annual_kwh ? `${loc.annual_kwh.toFixed(0)} kWh/yr` : "—";
+  const kwh = loc.annual_kwh ? `${Math.round(loc.annual_kwh).toLocaleString()} kWh/yr` : "—";
+  const boltSvg = window.EcoIcons ? window.EcoIcons.svg("bolt", 12) : "";
+  const trashSvg = window.EcoIcons ? window.EcoIcons.svg("trash", 13) : "×";
 
   item.innerHTML = `
     <div class="saved-item-info">
-      <div class="saved-item-name" title="${loc.name}">${loc.name}</div>
-      <div class="saved-item-kwh">☀ ${kwh}</div>
+      <div class="saved-item-name"></div>
+      <div class="saved-item-kwh">${boltSvg}<span>${kwh}</span></div>
     </div>
-    <button class="btn-delete" data-id="${loc.id}" title="Remove location">✕</button>
+    <button type="button" class="icon-btn-sm btn-delete" data-id="${loc.id}" aria-label="Remove saved location" title="Remove">${trashSvg}</button>
   `;
+  const nameEl = item.querySelector(".saved-item-name");
+  nameEl.textContent = loc.name;
+  nameEl.title = loc.name;
 
-  // Click the row → re-fetch and show that location
   item.addEventListener("click", (e) => {
-    if (e.target.classList.contains("btn-delete")) return;
+    if (e.target.closest(".btn-delete")) return;
+    const pop = document.getElementById("saved-popover");
+    const btn = document.getElementById("btn-saved-toggle");
+    if (pop) pop.classList.add("hidden");
+    if (btn) btn.setAttribute("aria-expanded", "false");
     jumpToLocation(loc);
   });
 
-  // Delete button
   item.querySelector(".btn-delete").addEventListener("click", async (e) => {
     e.stopPropagation();
     await deleteLocation(loc.id, loc.name);
@@ -212,39 +1120,50 @@ function renderSavedItem(loc, container) {
   container.appendChild(item);
 }
 
-/* Jump to a saved location: pan map + re-render chart */
 async function jumpToLocation(loc) {
   _selectedLat = loc.latitude;
   _selectedLon = loc.longitude;
+  _selectedName = loc.name;
+  _hoverActive = false;
 
-  setCoordDisplay(loc.latitude, loc.longitude);
-  _map.setView([loc.latitude, loc.longitude], 8, { animate: true });
+  setCardOpen(true);
+  setCoordDisplay(loc.latitude, loc.longitude, loc.name);
+  renderPlaceReadout(loc.latitude, loc.longitude, loc.name, true);
+  refreshClimateSnapshot();
+
+  const isMobile = window.innerWidth <= 768;
+  _map.flyTo({
+    center: [loc.longitude, loc.latitude],
+    zoom: Math.max(_map.getZoom(), 5.5),
+    padding: isMobile
+      ? { top: 80, bottom: Math.round(window.innerHeight * 0.34), left: 24, right: 64 }
+      : { top: 80, bottom: Math.round(window.innerHeight * 0.25), left: 40, right: 440 },
+    duration: 750,
+    essential: true,
+  });
+
+  const activeMonth = _timeline ? Math.round(_timeline.monthFloat) % 12 : 5;
+  const cap = loc.system_capacity_kw || 4;
+  const capInput = document.getElementById("system-capacity");
+  if (capInput) capInput.value = String(cap);
 
   if (loc.monthly_kwh && Array.isArray(loc.monthly_kwh)) {
-    renderSolarChart(loc.monthly_kwh, loc.name);
+    setPanelLoadingState("ready");
+    renderSolarChart(loc.monthly_kwh, loc.name, activeMonth);
     setAnnualBadge(loc.annual_kwh);
+    updateSunScoreGauge(loc.annual_kwh, cap, loc.solrad_annual);
+    updateMoreDetails({ solrad_annual: loc.solrad_annual, capacity_factor: null });
     placeMarker(loc.latitude, loc.longitude, loc.annual_kwh);
+    const saveBtn = document.getElementById("btn-save");
+    if (saveBtn) saveBtn.disabled = false;
   } else {
-    // Fetch fresh data if monthly breakdown is missing
-    setSpinner(true);
-    try {
-      const res = await fetch(
-        `${API_BASE}/solar-data?lat=${loc.latitude}&lon=${loc.longitude}&system_capacity=${loc.system_capacity_kw || 4}`
-      );
-      const data = await res.json();
-      renderSolarChart(data.outputs.ac_monthly, loc.name);
-      setAnnualBadge(data.outputs.ac_annual);
-      placeMarker(loc.latitude, loc.longitude, data.outputs.ac_annual);
-    } finally {
-      setSpinner(false);
-    }
+    await fetchAndRenderEstimate(loc.latitude, loc.longitude, loc.name);
   }
 }
 
-/* Delete a location via API then refresh the list */
 async function deleteLocation(id, name) {
   try {
-    const res = await fetch(`${API_BASE}/locations/${id}`, { method: "DELETE" });
+    const res = await trackedApiFetch(`${API_BASE}/locations/${id}`, { method: "DELETE" });
     if (!res.ok) throw new Error(`Server error ${res.status}`);
     showToast(`Removed "${name}"`, "success");
     loadSavedLocations();
@@ -255,24 +1174,46 @@ async function deleteLocation(id, name) {
 }
 
 /* ============================================================
-   UI helpers
+   UI Helpers & Animated Number Counter
    ============================================================ */
-function setCoordDisplay(lat, lon) {
-  const el = document.getElementById("coords-display");
-  if (el) el.textContent = `${lat.toFixed(5)}, ${lon.toFixed(5)}`;
+function setCoordDisplay(lat, lon, titleText = null) {
+  const titleEl = document.getElementById("card-place-title");
+  const coordEl = document.getElementById("coords-display");
+  if (titleEl) titleEl.textContent = titleText || "Selected location";
+  if (coordEl) {
+    coordEl.textContent = window.EcoGazetteer
+      ? window.EcoGazetteer.formatCoords(lat, lon)
+      : `${lat.toFixed(1)}° ${lon.toFixed(1)}°`;
+  }
 }
 
 function setAnnualBadge(kwh) {
-  const badge = document.getElementById("annual-badge");
-  const val   = document.getElementById("annual-kwh-value");
-  if (badge) badge.classList.remove("hidden");
-  if (val)   val.textContent = `${(kwh || 0).toFixed(0)} kWh`;
-}
+  const val = document.getElementById("annual-kwh-value");
+  if (!val) return;
 
-function setSpinner(active) {
-  const overlay = document.getElementById("spinner-overlay");
-  if (!overlay) return;
-  overlay.classList.toggle("active", active);
+  const target = Math.round(kwh || 0);
+  const start  = _lastAnnualKwh;
+  _lastAnnualKwh = target;
+
+  if (_annualAnimId) cancelAnimationFrame(_annualAnimId);
+
+  const reducedMotion =
+    window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (reducedMotion) {
+    val.textContent = target.toLocaleString();
+    return;
+  }
+
+  const t0 = performance.now();
+  const duration = 240;
+  const tick = (now) => {
+    const p = Math.min(1, (now - t0) / duration);
+    const eased = 1 - Math.pow(1 - p, 3);
+    val.textContent = Math.round(start + (target - start) * eased).toLocaleString();
+    if (p < 1) _annualAnimId = requestAnimationFrame(tick);
+    else _annualAnimId = null;
+  };
+  _annualAnimId = requestAnimationFrame(tick);
 }
 
 function getCapacityInput() {
@@ -282,7 +1223,7 @@ function getCapacityInput() {
 }
 
 /* ============================================================
-   Toast notifications
+   Toast Notifications
    ============================================================ */
 function showToast(message, type = "info") {
   const container = document.getElementById("toast-container");
@@ -294,51 +1235,25 @@ function showToast(message, type = "info") {
   container.appendChild(toast);
 
   setTimeout(() => {
-    toast.style.transition = "opacity 0.3s";
+    toast.style.transition = "opacity 0.25s ease";
     toast.style.opacity = "0";
-    setTimeout(() => toast.remove(), 350);
-  }, 3200);
+    setTimeout(() => toast.remove(), 260);
+  }, 3000);
 }
 
 /* ============================================================
-   Data-source status badge
-   ============================================================ */
-async function checkDataSource() {
-  const badge = document.getElementById("data-source-badge");
-  if (!badge) return;
-  try {
-    const res  = await fetch("/api/status");
-    const data = await res.json();
-    if (data.mode === "live") {
-      badge.textContent = "🟢 Live — NREL PVWatts v8";
-      badge.style.borderColor = "#22c55e";
-      badge.style.color       = "#22c55e";
-    } else {
-      badge.textContent = "🟡 Simulated data";
-      badge.style.borderColor = "#f59e0b";
-      badge.style.color       = "#f59e0b";
-    }
-    badge.title = data.message;
-  } catch {
-    badge.textContent = "⚠ Status unknown";
-  }
-}
-
-/* ============================================================
-   Boot — safe for both defer and inline loading
+   Boot
    ============================================================ */
 function _boot() {
-  initMap();
+  mountStaticIcons();
+  initAtlas();
   loadSavedLocations();
-  checkDataSource();
+  checkHealthLight();
 
-  // Wire up save button
   const saveBtn = document.getElementById("btn-save");
   if (saveBtn) saveBtn.addEventListener("click", saveLocation);
 }
 
-// With `defer`, DOMContentLoaded may already have fired by the time this
-// script executes. The readyState guard handles both timing scenarios.
 if (document.readyState === "loading") {
   document.addEventListener("DOMContentLoaded", _boot);
 } else {
