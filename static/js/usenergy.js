@@ -53,7 +53,7 @@
 
       this._loadPromise = (async () => {
         const [energyRes, geoRes] = await Promise.all([
-          fetch("/data/us-energy.json"),
+          fetch("/data/us-energy.json?v=2025"),
           fetch("/data/us-states.json"),
         ]);
         if (!energyRes.ok) throw new Error(`Failed to load /data/us-energy.json (${energyRes.status})`);

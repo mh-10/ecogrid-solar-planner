@@ -282,12 +282,28 @@ def fetch_via_eia_tables(delay: float = 0.15) -> tuple[dict[str, dict], dict]:
 # Source 2: Official EIA Open Data API v2 (with EIA_API_KEY)
 # ---------------------------------------------------------------------------
 
+def _safe_eia_get(url: str, params: dict[str, Any], api_key: str, timeout: int = 60, retries: int = 2) -> dict:
+    """Perform an EIA API v2 GET with retries and masked API key in any error logs."""
+    full_params = {**params, "api_key": api_key}
+    last_err: Exception | None = None
+    for attempt in range(retries + 1):
+        try:
+            resp = requests.get(url, params=full_params, timeout=timeout)
+            resp.raise_for_status()
+            return resp.json()
+        except Exception as exc:
+            safe_msg = str(exc).replace(api_key, "***") if api_key else str(exc)
+            last_err = RuntimeError(safe_msg)
+            if attempt < retries:
+                time.sleep(2.0 * (attempt + 1))
+    raise last_err if last_err else RuntimeError("EIA API request failed")
+
+
 def fetch_via_eia_api(api_key: str, delay: float = 0.25) -> tuple[dict[str, dict], dict]:
     print("  [eia-api] Fetching residential retail prices from EIA API v2...")
-    retail_resp = requests.get(
+    retail_json = _safe_eia_get(
         f"{EIA_API_BASE}/retail-sales/data/",
-        params={
-            "api_key": api_key,
+        {
             "frequency": "annual",
             "data[0]": "price",
             "facets[sectorid][]": "RES",
@@ -295,10 +311,10 @@ def fetch_via_eia_api(api_key: str, delay: float = 0.25) -> tuple[dict[str, dict
             "sort[0][direction]": "desc",
             "length": 120,
         },
+        api_key=api_key,
         timeout=30,
     )
-    retail_resp.raise_for_status()
-    retail_rows = retail_resp.json().get("response", {}).get("data", [])
+    retail_rows = retail_json.get("response", {}).get("data", [])
 
     prices: dict[str, float] = {}
     latest_period = ""
@@ -310,55 +326,58 @@ def fetch_via_eia_api(api_key: str, delay: float = 0.25) -> tuple[dict[str, dict
                 latest_period = str(r.get("period", ""))
 
     time.sleep(delay)
-    print(f"  [eia-api] Fetching state generation mix for period {latest_period or 'latest'}...")
-    gen_params = {
-        "api_key": api_key,
-        "frequency": "annual",
-        "data[0]": "generation",
-        "facets[sectorid][]": "99",
-        "sort[0][column]": "period",
-        "sort[0][direction]": "desc",
-        "length": 2500,
-    }
-    if latest_period:
-        gen_params["start"] = latest_period
+    gen_period = latest_period or str(dt.date.today().year - 1)
+    gen_fuels = ["ALL", "COW", "NGO", "NUC", "HYC", "WND", "SPV", "STH", "DPV", "BIO", "GEO", "PET"]
 
-    gen_resp = requests.get(
-        f"{EIA_API_BASE}/electric-power-operational-data/data/",
-        params=gen_params,
-        timeout=35,
-    )
-    gen_resp.raise_for_status()
-    gen_rows = gen_resp.json().get("response", {}).get("data", [])
+    gen_rows: list[dict] = []
+    for try_year in [gen_period, str(int(gen_period) - 1)] if gen_period.isdigit() else [gen_period]:
+        print(f"  [eia-api] Fetching state generation mix for {try_year}...")
+        gen_json = _safe_eia_get(
+            f"{EIA_API_BASE}/electric-power-operational-data/data/",
+            {
+                "frequency": "annual",
+                "data[0]": "generation",
+                "facets[sectorid][]": "99",
+                "facets[fueltypeid][]": gen_fuels,
+                "start": try_year,
+                "end": try_year,
+                "length": 1500,
+            },
+            api_key=api_key,
+            timeout=60,
+        )
+        gen_rows = gen_json.get("response", {}).get("data", [])
+        if gen_rows:
+            gen_period = try_year
+            break
 
     fuel_by_state: dict[str, dict[str, float]] = {c: {} for c in CODE_TO_STATE_NAME}
-    seen_period: dict[str, str] = {}
     for r in gen_rows:
         st = r.get("location", "")
         fuel = r.get("fueltypeid", "")
-        per = str(r.get("period", ""))
         val = _parse_float(r.get("generation"))
-        if st not in fuel_by_state:
-            continue
-        if st not in seen_period:
-            seen_period[st] = per
-        if per == seen_period[st]:
+        if st in fuel_by_state:
             fuel_by_state[st][fuel] = fuel_by_state[st].get(fuel, 0.0) + max(0.0, val)
 
     states_out: dict[str, dict] = {}
     for code, name in CODE_TO_STATE_NAME.items():
         fmap = fuel_by_state.get(code, {})
         coal    = fmap.get("COW", 0.0)
-        gas     = fmap.get("NG", 0.0) + fmap.get("OOG", 0.0)
+        gas     = fmap.get("NGO", 0.0)
         nuclear = fmap.get("NUC", 0.0)
         hydro   = fmap.get("HYC", 0.0)
         wind    = fmap.get("WND", 0.0)
-        solar   = fmap.get("SUN", 0.0) or (fmap.get("SPV", 0.0) + fmap.get("STH", 0.0))
-        biomass = fmap.get("BIO", 0.0) + fmap.get("WW", 0.0)
+        solar   = fmap.get("SPV", 0.0) + fmap.get("STH", 0.0) + fmap.get("DPV", 0.0)
+        biomass = fmap.get("BIO", 0.0)
         geoth   = fmap.get("GEO", 0.0)
-        petrol  = fmap.get("PEL", 0.0) + fmap.get("PC", 0.0)
+        petrol  = fmap.get("PET", 0.0)
 
-        total = max(fmap.get("ALL", 0.0), coal + gas + nuclear + hydro + wind + solar + biomass + geoth + petrol, 1e-6)
+        # ALL covers utility-scale generation; DPV is estimated small-scale solar PV
+        total = max(
+            fmap.get("ALL", 0.0) + fmap.get("DPV", 0.0),
+            coal + gas + nuclear + hydro + wind + solar + biomass + geoth + petrol,
+            1e-6,
+        )
         other = max(0.0, total - (coal + gas + nuclear + hydro + wind + solar))
         non_fossil = solar + wind + hydro + nuclear + biomass + geoth
         clean_pct = round(max(0.0, min(100.0, (non_fossil / total) * 100.0)), 1)
@@ -381,7 +400,7 @@ def fetch_via_eia_api(api_key: str, delay: float = 0.25) -> tuple[dict[str, dict
     meta = {
         "source": "U.S. Energy Information Administration (EIA) Open Data API v2",
         "source_mode": "eia_api_v2",
-        "period": latest_period or "Latest Annual",
+        "period": f"{gen_period} Annual",
         "generated_at": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "script": "scripts/build_eia_data.py",
     }

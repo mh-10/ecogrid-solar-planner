@@ -48,9 +48,9 @@ Generates static US state-level datasets (`50 states + DC`) for the **Electricit
 The browser loads these static JSON files once and never calls the EIA API directly (`EIA_API_KEY` stays strictly server-side / build-time).
 
 ## Last Updated
-- **Period:** `September 2026 YTD`
-- **Generated:** `2026-12-17T05:40:07Z`
-- **Source:** U.S. Energy Information Administration (EIA) Electric Power Monthly Tables `5.6.B` and `1.3.B–1.18.B`
+- **Period:** `2025 Annual`
+- **Generated:** `2026-12-17T05:58:57Z`
+- **Source:** U.S. Energy Information Administration (EIA) Open Data API v2 (`/v2/electricity/retail-sales` &amp; `/v2/electricity/electric-power-operational-data`)
 
 ## How to Re-run
 
