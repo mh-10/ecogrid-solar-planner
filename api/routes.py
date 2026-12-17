@@ -12,6 +12,8 @@ DELETE /api/locations/<int:id> -> Remove a location (cascades to estimates)
 
 import json
 import sqlite3
+import threading
+import time
 
 import requests as http_client
 from flask import Blueprint, current_app, jsonify, request
@@ -22,6 +24,14 @@ api_bp = Blueprint("api", __name__, url_prefix="/api")
 
 NREL_PVWATTS_URL = "https://developer.nlr.gov/api/pvwatts/v8.json"
 NREL_TIMEOUT_SEC = 10   # seconds before we fall back to mock
+
+NOMINATIM_URL = "https://nominatim.openstreetmap.org/search"
+NOMINATIM_USER_AGENT = "EcoGridSolarObservatory/1.0 (https://ecogrid-solar-planner.onrender.com)"
+_GEOCODE_CACHE: dict[str, tuple[float, list[dict]]] = {}
+_GEOCODE_CACHE_TTL = 3600.0
+_GEOCODE_CACHE_MAX = 500
+_NOMINATIM_LOCK = threading.Lock()
+_LAST_NOMINATIM_TS = 0.0
 
 
 # ---------------------------------------------------------------------------
@@ -154,7 +164,8 @@ def solar_data():
     losses          = max(0.0, min(float(request.args.get("losses",           14.0)),  99.0))
     module_type     = int(request.args.get("module_type", 0))
     array_type      = int(request.args.get("array_type",  0))
-    tilt            = float(request.args.get("tilt", 20.0))
+    tilt            = max(0.0, min(float(request.args.get("tilt", 20.0)), 90.0))
+    azimuth         = max(0.0, min(float(request.args.get("azimuth", 180.0)), 360.0))
 
     payload = fetch_solar_payload(
         lat=lat,
@@ -164,6 +175,7 @@ def solar_data():
         module_type=module_type,
         array_type=array_type,
         tilt=tilt,
+        azimuth=azimuth,
     )
     return jsonify(payload), 200
 
@@ -206,12 +218,16 @@ def create_location():
 
     system_capacity_kw = float(body.get("system_capacity_kw", 4.0))
     system_capacity_kw = max(0.5, min(system_capacity_kw, 500.0))
+    tilt               = max(0.0, min(float(body.get("tilt", 20.0)), 90.0))
+    azimuth            = max(0.0, min(float(body.get("azimuth", 180.0)), 360.0))
 
     # --- Fetch solar data (live NREL if key present, mock otherwise) --------
     solar = fetch_solar_payload(
         lat=latitude,
         lon=longitude,
         system_capacity=system_capacity_kw,
+        tilt=tilt,
+        azimuth=azimuth,
     )
     outputs = solar["outputs"]
     monthly_kwh_json = json.dumps(outputs["ac_monthly"])
@@ -356,3 +372,97 @@ def api_status():
             "No NREL API key — using simulated data."
         ),
     }), 200
+
+
+# ---------------------------------------------------------------------------
+# GET /api/geocode  — Nominatim place search proxy with cache & 1 req/s limit
+# ---------------------------------------------------------------------------
+
+def _format_nominatim_item(item: dict) -> dict:
+    """Shape a Nominatim JSONv2 feature into {name, subtitle, lat, lon}."""
+    addr = item.get("address") or {}
+    display = item.get("display_name", "")
+    parts = [p.strip() for p in display.split(",") if p.strip()]
+
+    primary = (
+        item.get("name")
+        or addr.get("city")
+        or addr.get("town")
+        or addr.get("village")
+        or addr.get("municipality")
+        or (parts[0] if parts else "Selected place")
+    )
+
+    region_parts = []
+    for key in ("state", "region", "county", "country"):
+        val = addr.get(key)
+        if val and val != primary and val not in region_parts:
+            region_parts.append(val)
+    if not region_parts and len(parts) > 1:
+        region_parts = parts[1:3]
+
+    return {
+        "name": primary,
+        "subtitle": ", ".join(region_parts[:2]),
+        "lat": float(item["lat"]),
+        "lon": float(item["lon"]),
+    }
+
+
+@api_bp.route("/geocode", methods=["GET"])
+def geocode_place():
+    """
+    Search places via OpenStreetMap Nominatim.
+    Enforces >=3 character queries, response caching, custom User-Agent,
+    and <=1 outbound request per second per Nominatim policy.
+    """
+    global _LAST_NOMINATIM_TS
+
+    query = (request.args.get("q") or "").strip()
+    if len(query) < 3:
+        return jsonify({"results": []}), 200
+
+    cache_key = query.lower()
+    now = time.time()
+    cached = _GEOCODE_CACHE.get(cache_key)
+    if cached and (now - cached[0]) < _GEOCODE_CACHE_TTL:
+        return jsonify({"results": cached[1], "cached": True}), 200
+
+    with _NOMINATIM_LOCK:
+        # Double-check cache after acquiring lock in case concurrent request populated it
+        now = time.time()
+        cached = _GEOCODE_CACHE.get(cache_key)
+        if cached and (now - cached[0]) < _GEOCODE_CACHE_TTL:
+            return jsonify({"results": cached[1], "cached": True}), 200
+
+        elapsed = now - _LAST_NOMINATIM_TS
+        if elapsed < 1.05:
+            time.sleep(1.05 - elapsed)
+
+        try:
+            resp = http_client.get(
+                NOMINATIM_URL,
+                params={
+                    "q": query,
+                    "format": "jsonv2",
+                    "limit": 5,
+                    "addressdetails": 1,
+                    "accept-language": "en",
+                },
+                headers={"User-Agent": NOMINATIM_USER_AGENT},
+                timeout=8,
+            )
+            _LAST_NOMINATIM_TS = time.time()
+            resp.raise_for_status()
+            raw_items = resp.json()
+        except Exception as exc:
+            _LAST_NOMINATIM_TS = time.time()
+            current_app.logger.warning("Nominatim geocode failed (%s)", exc)
+            return jsonify({"error": "Search service unavailable right now."}), 503
+
+        results = [_format_nominatim_item(it) for it in raw_items[:5]]
+        if len(_GEOCODE_CACHE) >= _GEOCODE_CACHE_MAX:
+            _GEOCODE_CACHE.clear()
+        _GEOCODE_CACHE[cache_key] = (time.time(), results)
+
+    return jsonify({"results": results, "cached": False}), 200

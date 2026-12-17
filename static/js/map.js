@@ -21,11 +21,15 @@ const BASEMAP_STYLE_URL = "https://tiles.openfreemap.org/styles/dark";
 let _map              = null;
 let _heatmap          = null;
 let _timeline         = null;
+let _roofTool         = null;
 let _activeMarker     = null;
 let _activePopup      = null;
 let _selectedLat      = null;
 let _selectedLon      = null;
 let _selectedName     = null;
+let _tiltDeg          = 20;
+let _azimuthDeg       = 180;
+let _orientTimer      = null;
 let _lastAnnualKwh    = 0;
 let _lastScore        = 0;
 let _lastReadoutVal   = null;
@@ -55,6 +59,8 @@ function mountStaticIcons() {
     if (el) el.innerHTML = window.EcoIcons.svg(name, size);
   };
   setHtml("brand-icon", "observatory", 20);
+  setHtml("search-btn-icon", "search", 16);
+  setHtml("btn-search-clear", "close", 13);
   setHtml("readout-chip-icon", "calendar", 12);
   setHtml("saved-btn-icon", "bookmark", 18);
   setHtml("btn-close-saved-popover", "close", 14);
@@ -63,6 +69,7 @@ function mountStaticIcons() {
   setHtml("btn-collapse-panel", "chevron-down", 16);
   setHtml("btn-close-card", "close", 16);
   setHtml("retry-btn-icon", "refresh", 14);
+  setHtml("roof-btn-icon", "roof", 14);
   setHtml("save-btn-icon", "save", 14);
   setHtml("more-chevron", "chevron-down", 14);
 }
@@ -218,7 +225,26 @@ async function initAtlas() {
       : undefined;
     _map.addLayer(_heatmap, beforeId);
     initTerminatorLayers(beforeId);
+    if (_roofTool) _roofTool.initOnMapLoad();
   });
+
+  if (window.EcoRoofTool) {
+    _roofTool = new window.EcoRoofTool({
+      map: _map,
+      heatmapLayer: _heatmap,
+      getPinCoords: () =>
+        _selectedLat !== null && _selectedLon !== null
+          ? { lat: _selectedLat, lon: _selectedLon }
+          : null,
+      onCapacityChange: (newKw) => {
+        const capInput = document.getElementById("system-capacity");
+        if (capInput) capInput.value = String(newKw);
+        if (_selectedLat !== null && _selectedLon !== null) {
+          fetchAndRenderEstimate(_selectedLat, _selectedLon, _selectedName, { silentLoad: true });
+        }
+      },
+    });
+  }
 
   initLensDock();
   updateLegend("irradiance");
@@ -229,8 +255,12 @@ async function initAtlas() {
       if (_heatmap) _heatmap.setMonthFloat(monthFloat);
       refreshPlaceReadout();
       refreshClimateSnapshot();
+      const activeIdx = Math.round(monthFloat) % 12;
       if (typeof highlightChartMonth === "function") {
-        highlightChartMonth(Math.round(monthFloat) % 12);
+        highlightChartMonth(activeIdx);
+      }
+      if (window.EcoSunTab) {
+        window.EcoSunTab.highlightMonth(activeIdx);
       }
     },
   });
@@ -248,6 +278,16 @@ async function initAtlas() {
   initStatusPopover();
   initSavedPopover();
   initClickPanelControls();
+  initPanelTabs();
+  initOrientationControls();
+
+  if (window.AtlasPlaceSearch) {
+    new window.AtlasPlaceSearch({
+      onSelect: (item) => {
+        selectPointOnMap(item.lat, item.lon, item.name, 9.5);
+      },
+    });
+  }
 }
 
 /* ============================================================
@@ -825,45 +865,178 @@ function setPanelLoadingState(state, errMsg = "") {
 }
 
 /* ============================================================
-   Map Click -> Pan Pin Clear + Fetch PVWatts + Render Click Panel
+   Panel Tabs (Production / Sun) & Tilt/Direction Controls
+   ============================================================ */
+function initPanelTabs() {
+  const prodBtn = document.getElementById("tab-btn-production");
+  const sunBtn  = document.getElementById("tab-btn-sun");
+  const prodPane = document.getElementById("tab-panel-production");
+  const sunPane  = document.getElementById("tab-panel-sun");
+  if (!prodBtn || !sunBtn || !prodPane || !sunPane) return;
+
+  const activate = (tab) => {
+    const isSun = tab === "sun";
+    prodBtn.classList.toggle("active", !isSun);
+    sunBtn.classList.toggle("active", isSun);
+    prodBtn.setAttribute("aria-selected", !isSun ? "true" : "false");
+    sunBtn.setAttribute("aria-selected", isSun ? "true" : "false");
+    prodPane.classList.toggle("hidden", isSun);
+    sunPane.classList.toggle("hidden", !isSun);
+    const scroller = document.getElementById("panel-scroll");
+    if (scroller) scroller.scrollTop = 0;
+
+    if (isSun && window.EcoSunTab && _selectedLat !== null && _selectedLon !== null) {
+      const activeMonth = _timeline ? Math.round(_timeline.monthFloat) % 12 : 5;
+      window.EcoSunTab.update(_selectedLat, _selectedLon, activeMonth);
+    }
+  };
+
+  prodBtn.addEventListener("click", () => activate("production"));
+  sunBtn.addEventListener("click", () => activate("sun"));
+}
+
+function formatAzimuthLabel(deg) {
+  const dirs = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
+  const idx = Math.round(((deg % 360) / 45)) % 8;
+  return `${Math.round(deg)}° ${dirs[idx]}`;
+}
+
+function applyOrientationDefaults(lat) {
+  const recommendedTilt = Math.max(10, Math.min(50, Math.round(Math.abs(lat))));
+  _tiltDeg = recommendedTilt;
+  _azimuthDeg = lat >= 0 ? 180 : 0;
+
+  syncOrientationUI(recommendedTilt);
+}
+
+function syncOrientationUI(recommendedTilt = null) {
+  const tiltSlider = document.getElementById("tilt-slider");
+  const azSlider   = document.getElementById("azimuth-slider");
+  const tiltLbl    = document.getElementById("tilt-value-label");
+  const azLbl      = document.getElementById("azimuth-value-label");
+  const hintEl     = document.getElementById("tilt-rule-hint");
+
+  if (tiltSlider) tiltSlider.value = String(_tiltDeg);
+  if (azSlider)   azSlider.value = String(_azimuthDeg);
+  if (tiltLbl)    tiltLbl.textContent = `${_tiltDeg}°`;
+  if (azLbl)      azLbl.textContent = formatAzimuthLabel(_azimuthDeg);
+
+  document.querySelectorAll(".dir-btn").forEach((btn) => {
+    const target = Number(btn.dataset.az);
+    btn.classList.toggle("active", Math.abs(target - _azimuthDeg) <= 10);
+  });
+
+  if (hintEl && recommendedTilt !== null) {
+    hintEl.textContent = `Best fixed tilt here is about ${recommendedTilt}° (rule of thumb).`;
+  }
+}
+
+function initOrientationControls() {
+  const tiltSlider = document.getElementById("tilt-slider");
+  const azSlider   = document.getElementById("azimuth-slider");
+
+  const scheduleUpdate = () => {
+    syncOrientationUI(null);
+    if (_selectedLat === null || _selectedLon === null) return;
+    clearTimeout(_orientTimer);
+    _orientTimer = setTimeout(() => {
+      fetchAndRenderEstimate(_selectedLat, _selectedLon, _selectedName, { silentLoad: true });
+    }, 450);
+  };
+
+  if (tiltSlider) {
+    tiltSlider.addEventListener("input", () => {
+      _tiltDeg = Number(tiltSlider.value);
+      scheduleUpdate();
+    });
+  }
+
+  if (azSlider) {
+    azSlider.addEventListener("input", () => {
+      _azimuthDeg = Number(azSlider.value);
+      scheduleUpdate();
+    });
+  }
+
+  document.querySelectorAll(".dir-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      _azimuthDeg = Number(btn.dataset.az);
+      scheduleUpdate();
+    });
+  });
+}
+
+/* ============================================================
+   Map Click / Search Selection -> Pan Pin Clear + Fetch PVWatts
    ============================================================ */
 async function onMapClick(e) {
+  if (_roofTool && _roofTool.isActive()) return;
   const { lat, lng } = e.lngLat;
   const wrappedLng = ((((lng + 180) % 360) + 360) % 360) - 180;
-  _selectedLat = lat;
-  _selectedLon = wrappedLng;
-  _selectedName = window.EcoGazetteer
+  const name = window.EcoGazetteer
     ? window.EcoGazetteer.resolvePlaceLabel(lat, wrappedLng)
     : "Selected location";
+  await selectPointOnMap(lat, wrappedLng, name, null);
+}
+
+async function selectPointOnMap(lat, lon, displayName, flyZoom = null) {
+  const wrappedLng = ((((lon + 180) % 360) + 360) % 360) - 180;
+  _selectedLat = lat;
+  _selectedLon = wrappedLng;
+  _selectedName = displayName || "Selected location";
 
   _hoverActive = false;
+  if (_roofTool) _roofTool.clearRoof();
+  applyOrientationDefaults(lat);
+
   setCardOpen(true);
+  const scroller = document.getElementById("panel-scroll");
+  if (scroller) scroller.scrollTop = 0;
   setCoordDisplay(lat, wrappedLng, _selectedName);
   renderPlaceReadout(lat, wrappedLng, _selectedName, true);
   refreshClimateSnapshot();
 
-  // Gently pan map so the glowing pin stays unobstructed above/left of the panel
+  if (window.EcoSunTab) {
+    const activeMonth = _timeline ? Math.round(_timeline.monthFloat) % 12 : 5;
+    window.EcoSunTab.update(lat, wrappedLng, activeMonth);
+  }
+
+  // Gently pan/fly map so the glowing pin stays unobstructed above/left of the panel
   const isMobile = window.innerWidth <= 768;
-  _map.easeTo({
-    center: [wrappedLng, lat],
-    padding: isMobile
-      ? { top: 80, bottom: Math.round(window.innerHeight * 0.34), left: 24, right: 64 }
-      : { top: 80, bottom: Math.round(window.innerHeight * 0.25), left: 40, right: 440 },
-    duration: 400,
-  });
+  const padding = isMobile
+    ? { top: 110, bottom: Math.round(window.innerHeight * 0.34), left: 24, right: 64 }
+    : { top: 80, bottom: Math.round(window.innerHeight * 0.25), left: 40, right: 440 };
+
+  if (flyZoom !== null) {
+    _map.flyTo({
+      center: [wrappedLng, lat],
+      zoom: Math.max(_map.getZoom(), flyZoom),
+      padding,
+      duration: 850,
+      essential: true,
+    });
+  } else {
+    _map.easeTo({
+      center: [wrappedLng, lat],
+      padding,
+      duration: 400,
+    });
+  }
 
   await fetchAndRenderEstimate(lat, wrappedLng, _selectedName);
 }
 
-async function fetchAndRenderEstimate(lat, lon, displayName) {
-  setPanelLoadingState("loading");
-  clearSolarChart();
+async function fetchAndRenderEstimate(lat, lon, displayName, opts = {}) {
+  if (!opts.silentLoad) {
+    setPanelLoadingState("loading");
+    clearSolarChart();
+  }
   const saveBtn = document.getElementById("btn-save");
   if (saveBtn) saveBtn.disabled = true;
 
   try {
     const capacity = getCapacityInput();
-    const url = `${API_BASE}/solar-data?lat=${lat}&lon=${lon}&system_capacity=${capacity}`;
+    const url = `${API_BASE}/solar-data?lat=${lat}&lon=${lon}&system_capacity=${capacity}&tilt=${_tiltDeg}&azimuth=${_azimuthDeg}`;
     const res = await trackedApiFetch(url);
 
     if (!res.ok) throw new Error(`Server returned status ${res.status}`);
@@ -1041,6 +1214,8 @@ async function saveLocation() {
         latitude: _selectedLat,
         longitude: _selectedLon,
         system_capacity_kw: capacity,
+        tilt: _tiltDeg,
+        azimuth: _azimuthDeg,
       }),
     });
 
@@ -1126,10 +1301,16 @@ async function jumpToLocation(loc) {
   _selectedName = loc.name;
   _hoverActive = false;
 
+  if (_roofTool) _roofTool.clearRoof();
+  applyOrientationDefaults(loc.latitude);
   setCardOpen(true);
   setCoordDisplay(loc.latitude, loc.longitude, loc.name);
   renderPlaceReadout(loc.latitude, loc.longitude, loc.name, true);
   refreshClimateSnapshot();
+  if (window.EcoSunTab) {
+    const activeMonth = _timeline ? Math.round(_timeline.monthFloat) % 12 : 5;
+    window.EcoSunTab.update(loc.latitude, loc.longitude, activeMonth);
+  }
 
   const isMobile = window.innerWidth <= 768;
   _map.flyTo({

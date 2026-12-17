@@ -14,10 +14,15 @@
     href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Sora:wght@400;500;600&display=swap"
   />
 
-  <!-- ── MapLibre GL CSS ────────────────────────────────────────────── -->
+  <!-- ── MapLibre GL + Draw CSS ────────────────────────────────────── -->
   <link
     rel="stylesheet"
     href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css"
+    crossorigin=""
+  />
+  <link
+    rel="stylesheet"
+    href="https://unpkg.com/@mapbox/mapbox-gl-draw@1.4.3/dist/mapbox-gl-draw.css"
     crossorigin=""
   />
 
@@ -80,6 +85,38 @@
           </div>
         </div>
       </div>
+    </div>
+
+    <!-- ── Top-Center: Place Search Pill ───────────────────────────── -->
+    <div class="place-search-wrap" id="place-search-wrap">
+      <div class="floating-panel search-pill">
+        <span class="search-icon" id="search-btn-icon" aria-hidden="true"></span>
+        <input
+          type="text"
+          id="place-search-input"
+          class="search-input"
+          placeholder="Search a city or address"
+          autocomplete="off"
+          role="combobox"
+          aria-autocomplete="list"
+          aria-expanded="false"
+          aria-controls="search-dropdown"
+          aria-label="Search a city or address"
+        />
+        <button
+          type="button"
+          class="search-clear-btn hidden"
+          id="btn-search-clear"
+          aria-label="Clear search"
+          title="Clear search"
+        ></button>
+      </div>
+      <div
+        class="floating-panel search-dropdown hidden"
+        id="search-dropdown"
+        role="listbox"
+        aria-label="Place suggestions"
+      ></div>
     </div>
 
     <!-- ── Below Brand: Compact Place Readout Card ─────────────────── -->
@@ -237,6 +274,28 @@
       <span>Loading climate atlas...</span>
     </div>
 
+    <!-- ── Floating Roof Drawing Bar (Satellite Mode) ──────────────── -->
+    <section
+      class="floating-panel roof-toolbar hidden"
+      id="roof-toolbar"
+      aria-label="Roof drawing controls"
+    >
+      <div class="roof-bar-top">
+        <span class="roof-hint" id="roof-hint-text">
+          Click the corners of your roof. Double-click to finish.
+        </span>
+        <span class="roof-disclaimer">Flat footprint estimate — not an engineering design.</span>
+      </div>
+      <div class="roof-bar-bottom">
+        <span class="roof-live-stats" id="roof-live-stats">No roof outlined yet</span>
+        <div class="roof-bar-actions">
+          <button type="button" class="btn-secondary-sm" id="btn-roof-finish">Finish shape</button>
+          <button type="button" class="btn-secondary-sm" id="btn-roof-clear">Clear</button>
+          <button type="button" class="btn-primary-sm" id="btn-roof-done">Done</button>
+        </div>
+      </div>
+    </section>
+
     <!-- ── Floating Click Panel (Desktop bottom-right / Mobile Sheet) -->
     <aside
       class="floating-panel click-panel"
@@ -274,143 +333,286 @@
         </div>
       </div>
 
+      <!-- Production / Sun Tabs -->
+      <div class="panel-tabs" role="tablist" aria-label="Analysis tabs">
+        <button
+          type="button"
+          class="panel-tab active"
+          id="tab-btn-production"
+          role="tab"
+          aria-selected="true"
+          aria-controls="tab-panel-production"
+        >
+          Production
+        </button>
+        <button
+          type="button"
+          class="panel-tab"
+          id="tab-btn-sun"
+          role="tab"
+          aria-selected="false"
+          aria-controls="tab-panel-sun"
+        >
+          Sun
+        </button>
+      </div>
+
       <!-- Scrollable Body -->
       <div class="panel-scroll" id="panel-scroll">
-        <!-- Skeleton State while PVWatts loads -->
-        <div class="panel-skeleton hidden" id="panel-skeleton" aria-hidden="true">
-          <div class="skel-hero">
-            <div class="skel-lines">
-              <div class="skel-bar w-60 h-32"></div>
-              <div class="skel-bar w-40 h-14"></div>
-            </div>
-            <div class="skel-circle"></div>
-          </div>
-          <div class="skel-controls">
-            <div class="skel-bar w-100 h-36"></div>
-          </div>
-          <div class="skel-chart">
-            <div class="skel-bar h-60"></div>
-            <div class="skel-bar h-80"></div>
-            <div class="skel-bar h-100"></div>
-            <div class="skel-bar h-70"></div>
-            <div class="skel-bar h-90"></div>
-            <div class="skel-bar h-50"></div>
-          </div>
-        </div>
-
-        <!-- Friendly Error State with Retry -->
-        <div class="panel-error hidden" id="panel-error" role="alert">
-          <p class="panel-error-msg" id="panel-error-msg">
-            Could not fetch the solar production estimate right now.
-          </p>
-          <button type="button" class="btn-retry" id="btn-retry-estimate">
-            <span id="retry-btn-icon" aria-hidden="true"></span>
-            <span>Retry</span>
-          </button>
-        </div>
-
-        <!-- Loaded Content -->
-        <div class="panel-content" id="panel-content">
-          <!-- Hero Row: Annual Output + Sun-Score Gauge -->
-          <div class="panel-hero-row">
-            <div class="hero-output">
-              <span class="hero-label">Estimated annual output</span>
-              <div class="hero-number-line">
-                <span class="hero-number" id="annual-kwh-value">—</span>
-                <span class="hero-unit">kWh/year</span>
+        <!-- Production Tab Content -->
+        <div class="tab-pane" id="tab-panel-production" role="tabpanel" aria-labelledby="tab-btn-production">
+          <!-- Skeleton State while PVWatts loads -->
+          <div class="panel-skeleton hidden" id="panel-skeleton" aria-hidden="true">
+            <div class="skel-hero">
+              <div class="skel-lines">
+                <div class="skel-bar w-60 h-32"></div>
+                <div class="skel-bar w-40 h-14"></div>
               </div>
+              <div class="skel-circle"></div>
             </div>
-
-            <div class="sun-score-box" id="sun-score-box" title="Annual solar potential score (0–100)">
-              <svg class="score-svg" viewBox="0 0 88 88" aria-hidden="true">
-                <circle class="score-track" cx="44" cy="44" r="36" />
-                <circle class="score-ring" id="sun-score-ring" cx="44" cy="44" r="36" />
-              </svg>
-              <div class="score-center">
-                <span class="score-value" id="sun-score-value">—</span>
-                <span class="score-tier" id="sun-score-tier">Score</span>
-              </div>
+            <div class="skel-controls">
+              <div class="skel-bar w-100 h-36"></div>
+            </div>
+            <div class="skel-chart">
+              <div class="skel-bar h-60"></div>
+              <div class="skel-bar h-80"></div>
+              <div class="skel-bar h-100"></div>
+              <div class="skel-bar h-70"></div>
+              <div class="skel-bar h-90"></div>
+              <div class="skel-bar h-50"></div>
             </div>
           </div>
 
-          <!-- Controls Row: System Capacity + Save -->
-          <div class="panel-controls-row">
-            <div class="control-group name-group">
-              <label for="location-name" class="sr-only">Location name</label>
-              <input
-                type="text"
-                id="location-name"
-                placeholder="Label (e.g. Home Roof)"
-                maxlength="80"
-                autocomplete="off"
-              />
-            </div>
-
-            <div class="control-group cap-group">
-              <label for="system-capacity" class="cap-label">Size</label>
-              <div class="capacity-wrap">
-                <input
-                  type="number"
-                  id="system-capacity"
-                  value="4"
-                  min="0.5"
-                  max="500"
-                  step="0.5"
-                />
-                <span class="unit-tag">kW</span>
-              </div>
-            </div>
-
-            <button type="button" class="btn-save" id="btn-save" disabled>
-              <span id="save-btn-icon" aria-hidden="true"></span>
-              <span>Save</span>
+          <!-- Friendly Error State with Retry -->
+          <div class="panel-error hidden" id="panel-error" role="alert">
+            <p class="panel-error-msg" id="panel-error-msg">
+              Could not fetch the solar production estimate right now.
+            </p>
+            <button type="button" class="btn-retry" id="btn-retry-estimate">
+              <span id="retry-btn-icon" aria-hidden="true"></span>
+              <span>Retry</span>
             </button>
           </div>
 
-          <!-- 12-Month Chart -->
-          <div class="panel-chart-block" id="chart-area">
-            <div class="chart-heading-row">
-              <h3>Monthly production</h3>
-              <span class="chart-peak-tag" id="chart-location-label">—</span>
+          <!-- Loaded Content -->
+          <div class="panel-content" id="panel-content">
+            <!-- Hero Row: Annual Output + Sun-Score Gauge -->
+            <div class="panel-hero-row">
+              <div class="hero-output">
+                <span class="hero-label">Estimated annual output</span>
+                <div class="hero-number-line">
+                  <span class="hero-number" id="annual-kwh-value">—</span>
+                  <span class="hero-unit">kWh/year</span>
+                </div>
+              </div>
+
+              <div class="sun-score-box" id="sun-score-box" title="Annual solar potential score (0–100)">
+                <svg class="score-svg" viewBox="0 0 88 88" aria-hidden="true">
+                  <circle class="score-track" cx="44" cy="44" r="36" />
+                  <circle class="score-ring" id="sun-score-ring" cx="44" cy="44" r="36" />
+                </svg>
+                <div class="score-center">
+                  <span class="score-value" id="sun-score-value">—</span>
+                  <span class="score-tier" id="sun-score-tier">Score</span>
+                </div>
+              </div>
             </div>
-            <div id="chart-placeholder">
-              Click anywhere on Earth to see the 12-month output curve
+
+            <!-- Roof Drawing CTA / Summary -->
+            <div class="roof-panel-row">
+              <button type="button" class="btn-draw-roof" id="btn-draw-roof">
+                <span id="roof-btn-icon" aria-hidden="true"></span>
+                <span>Draw your roof</span>
+              </button>
+
+              <div class="roof-panel-summary hidden" id="roof-panel-summary">
+                <div class="roof-summary-line">
+                  <span id="roof-panel-stats">0 panels · 0 kW</span>
+                  <div class="roof-summary-btns">
+                    <button type="button" class="btn-link-sm" id="btn-edit-roof">Edit</button>
+                    <button type="button" class="btn-link-sm" id="btn-clear-roof">Clear</button>
+                  </div>
+                </div>
+                <span class="roof-disclaimer">Flat footprint estimate — not an engineering design.</span>
+              </div>
             </div>
-            <div id="chart-container">
-              <canvas id="solar-chart"></canvas>
+
+            <!-- Controls Row: System Capacity + Save -->
+            <div class="panel-controls-row">
+              <div class="control-group name-group">
+                <label for="location-name" class="sr-only">Location name</label>
+                <input
+                  type="text"
+                  id="location-name"
+                  placeholder="Label (e.g. Home Roof)"
+                  maxlength="80"
+                  autocomplete="off"
+                />
+              </div>
+
+              <div class="control-group cap-group">
+                <label for="system-capacity" class="cap-label">Size</label>
+                <div class="capacity-wrap">
+                  <input
+                    type="number"
+                    id="system-capacity"
+                    value="4"
+                    min="0.5"
+                    max="500"
+                    step="0.5"
+                  />
+                  <span class="unit-tag">kW</span>
+                </div>
+              </div>
+
+              <button type="button" class="btn-save" id="btn-save" disabled>
+                <span id="save-btn-icon" aria-hidden="true"></span>
+                <span>Save</span>
+              </button>
+            </div>
+
+            <!-- Tilt & Direction Controls -->
+            <div class="orientation-card">
+              <div class="orient-row">
+                <label for="tilt-slider" class="orient-label">
+                  <span>Roof tilt</span>
+                  <strong id="tilt-value-label">20°</strong>
+                </label>
+                <input
+                  type="range"
+                  id="tilt-slider"
+                  class="orient-slider"
+                  min="0"
+                  max="60"
+                  step="1"
+                  value="20"
+                  aria-label="Roof tilt angle in degrees"
+                />
+              </div>
+
+              <div class="orient-row">
+                <label for="azimuth-slider" class="orient-label">
+                  <span>Direction roof faces</span>
+                  <strong id="azimuth-value-label">180° S</strong>
+                </label>
+                <div class="compass-control">
+                  <input
+                    type="range"
+                    id="azimuth-slider"
+                    class="orient-slider"
+                    min="0"
+                    max="359"
+                    step="1"
+                    value="180"
+                    aria-label="Direction roof faces in degrees"
+                  />
+                  <div class="compass-presets" role="group" aria-label="Cardinal direction shortcuts">
+                    <button type="button" class="dir-btn" data-az="0">N</button>
+                    <button type="button" class="dir-btn" data-az="90">E</button>
+                    <button type="button" class="dir-btn" data-az="180">S</button>
+                    <button type="button" class="dir-btn" data-az="270">W</button>
+                  </div>
+                </div>
+              </div>
+
+              <p class="tilt-hint" id="tilt-rule-hint">
+                Best fixed tilt here is about 20° (rule of thumb).
+              </p>
+            </div>
+
+            <!-- 12-Month Chart -->
+            <div class="panel-chart-block" id="chart-area">
+              <div class="chart-heading-row">
+                <h3>Monthly production</h3>
+                <span class="chart-peak-tag" id="chart-location-label">—</span>
+              </div>
+              <div id="chart-placeholder">
+                Click anywhere on Earth to see the 12-month output curve
+              </div>
+              <div id="chart-container">
+                <canvas id="solar-chart"></canvas>
+              </div>
+            </div>
+
+            <!-- Collapsible More Details (closed by default) -->
+            <details class="more-details" id="more-details">
+              <summary class="more-details-summary">
+                <span>More details</span>
+                <span class="summary-chevron" id="more-chevron" aria-hidden="true"></span>
+              </summary>
+
+              <div class="more-details-body">
+                <div class="detail-row">
+                  <span>Capacity factor</span>
+                  <strong id="detail-cap-factor">—</strong>
+                </div>
+                <div class="detail-row">
+                  <span>Annual average sun</span>
+                  <strong id="detail-solrad">—</strong>
+                </div>
+                <div class="detail-row">
+                  <span><span id="snapshot-month-label">June</span> sunshine</span>
+                  <strong id="snap-irr">—</strong>
+                </div>
+                <div class="detail-row">
+                  <span>Cloud cover</span>
+                  <strong id="snap-cloud">—</strong>
+                </div>
+                <div class="detail-row">
+                  <span>Air temperature</span>
+                  <strong id="snap-temp">—</strong>
+                </div>
+              </div>
+            </details>
+          </div>
+        </div>
+
+        <!-- Sun Tab Content (Client-side SunCalc) -->
+        <div class="tab-pane hidden" id="tab-panel-sun" role="tabpanel" aria-labelledby="tab-btn-sun">
+          <div class="polar-banner hidden" id="sun-polar-banner"></div>
+
+          <div class="sun-metrics-grid">
+            <div class="sun-metric-card">
+              <span class="sun-metric-lbl">Sunrise</span>
+              <strong class="sun-metric-val" id="sun-sunrise">—</strong>
+            </div>
+            <div class="sun-metric-card">
+              <span class="sun-metric-lbl">Sunset</span>
+              <strong class="sun-metric-val" id="sun-sunset">—</strong>
+            </div>
+            <div class="sun-metric-card">
+              <span class="sun-metric-lbl">Solar noon</span>
+              <strong class="sun-metric-val" id="sun-noon">—</strong>
+            </div>
+            <div class="sun-metric-card">
+              <span class="sun-metric-lbl">Noon sun angle</span>
+              <strong class="sun-metric-val" id="sun-noon-angle">—</strong>
+            </div>
+            <div class="sun-metric-card wide">
+              <span class="sun-metric-lbl">Today's day length (local solar time)</span>
+              <strong class="sun-metric-val" id="sun-day-length">—</strong>
             </div>
           </div>
 
-          <!-- Collapsible More Details (closed by default) -->
-          <details class="more-details" id="more-details">
-            <summary class="more-details-summary">
-              <span>More details</span>
-              <span class="summary-chevron" id="more-chevron" aria-hidden="true"></span>
-            </summary>
-
-            <div class="more-details-body">
-              <div class="detail-row">
-                <span>Capacity factor</span>
-                <strong id="detail-cap-factor">—</strong>
-              </div>
-              <div class="detail-row">
-                <span>Annual average sun</span>
-                <strong id="detail-solrad">—</strong>
-              </div>
-              <div class="detail-row">
-                <span><span id="snapshot-month-label">June</span> sunshine</span>
-                <strong id="snap-irr">—</strong>
-              </div>
-              <div class="detail-row">
-                <span>Cloud cover</span>
-                <strong id="snap-cloud">—</strong>
-              </div>
-              <div class="detail-row">
-                <span>Air temperature</span>
-                <strong id="snap-temp">—</strong>
-              </div>
+          <div class="sun-chart-block">
+            <div class="chart-heading-row">
+              <h3>Sun height across the day</h3>
+              <span class="chart-peak-tag">Solstices &amp; today</span>
             </div>
-          </details>
+            <div class="sun-chart-box">
+              <canvas id="sun-path-chart"></canvas>
+            </div>
+          </div>
+
+          <div class="sun-chart-block">
+            <div class="chart-heading-row">
+              <h3>Day length by month</h3>
+              <span class="chart-peak-tag">Synced to Sun Dial</span>
+            </div>
+            <div class="sun-chart-box compact">
+              <canvas id="day-length-chart"></canvas>
+            </div>
+          </div>
         </div>
       </div>
     </aside>
@@ -432,14 +634,32 @@
     crossorigin="anonymous"
   ></script>
 
+  <script
+    src="https://cdn.jsdelivr.net/npm/@turf/turf@7/turf.min.js"
+    crossorigin="anonymous"
+  ></script>
+
+  <script
+    src="https://unpkg.com/@mapbox/mapbox-gl-draw@1.4.3/dist/mapbox-gl-draw.js"
+    crossorigin="anonymous"
+  ></script>
+
+  <script
+    src="https://cdn.jsdelivr.net/npm/suncalc@1.9.0/suncalc.js"
+    crossorigin="anonymous"
+  ></script>
+
   <script src="/static/js/icons.js"></script>
   <script src="/static/js/layers.js"></script>
   <script src="/static/js/gazetteer.js"></script>
+  <script src="/static/js/search.js?v=2"></script>
   <script src="/static/js/terminator.js"></script>
   <script src="/static/js/heatmap.js"></script>
   <script src="/static/js/timeline.js"></script>
   <script src="/static/js/chart.js"></script>
-  <script src="/static/js/map.js"></script>
+  <script src="/static/js/roof.js"></script>
+  <script src="/static/js/suntab.js"></script>
+  <script src="/static/js/map.js?v=2"></script>
 
 </body>
 </html>

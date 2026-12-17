@@ -361,6 +361,146 @@ summary:focus-visible,
 }
 
 /* =========================================================================
+   Top-Center: Place Search Pill
+   ========================================================================= */
+.place-search-wrap {
+  position: absolute;
+  top: var(--safe-edge);
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(360px, calc(100vw - 540px));
+  min-width: 240px;
+  z-index: 845;
+}
+
+.search-pill {
+  height: 44px;
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-pill);
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  transition: border-color var(--motion-fast) var(--ease-out), background var(--motion-fast) var(--ease-out);
+}
+.search-pill:focus-within {
+  border-color: var(--accent-amber-border);
+  background: var(--surface-glass-strong);
+}
+
+.search-icon {
+  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+}
+
+.search-input {
+  flex: 1;
+  min-width: 0;
+  background: transparent;
+  border: none;
+  outline: none;
+  color: var(--text-primary);
+  font-size: var(--fs-14);
+  font-weight: var(--fw-regular);
+}
+.search-input::placeholder {
+  color: var(--text-muted);
+}
+
+.search-clear-btn {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: none;
+  background: var(--surface-inset);
+  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background var(--motion-fast) var(--ease-out), color var(--motion-fast) var(--ease-out);
+}
+.search-clear-btn:hover {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+.search-clear-btn.hidden {
+  display: none;
+}
+
+.search-dropdown {
+  margin-top: var(--space-2);
+  border-radius: var(--radius-md);
+  background: var(--surface-glass-strong);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+.search-dropdown.hidden {
+  display: none;
+}
+
+.search-option {
+  width: 100%;
+  text-align: left;
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid var(--border-glass);
+  padding: var(--space-3) var(--space-4);
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  cursor: pointer;
+  color: var(--text-primary);
+  transition: background var(--motion-fast) var(--ease-out);
+}
+.search-option:last-child {
+  border-bottom: none;
+}
+.search-option:hover,
+.search-option.active {
+  background: var(--surface-hover);
+}
+
+.search-opt-icon {
+  color: var(--accent-amber);
+  display: inline-flex;
+  align-items: center;
+}
+
+.search-opt-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.search-opt-name {
+  font-size: var(--fs-14);
+  font-weight: var(--fw-medium);
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.search-opt-sub {
+  font-size: var(--fs-11);
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.search-state {
+  padding: var(--space-3) var(--space-4);
+  font-size: var(--fs-12);
+  color: var(--text-muted);
+}
+.search-state.error {
+  color: var(--status-offline);
+}
+
+/* =========================================================================
    Below Brand: Compact Place Readout Card
    ========================================================================= */
 .place-readout {
@@ -902,7 +1042,7 @@ summary:focus-visible,
    ========================================================================= */
 .atlas-loading {
   position: absolute;
-  top: var(--safe-edge);
+  top: calc(var(--safe-edge) + 56px);
   left: 50%;
   transform: translateX(-50%);
   z-index: 860;
@@ -1436,6 +1576,381 @@ body.panel-collapsed .panel-scroll {
 }
 
 /* =========================================================================
+   Panel Tabs (Production / Sun)
+   ========================================================================= */
+.panel-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-1);
+  padding: var(--space-2) var(--space-4) 0;
+  border-bottom: 1px solid var(--border-glass);
+}
+
+body.panel-collapsed .panel-tabs {
+  display: none;
+}
+
+.panel-tab {
+  background: transparent;
+  border: none;
+  border-bottom: 2px solid transparent;
+  padding: var(--space-2) var(--space-2);
+  font-size: var(--fs-12);
+  font-weight: var(--fw-semibold);
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: color var(--motion-fast) var(--ease-out), border-color var(--motion-fast) var(--ease-out);
+}
+.panel-tab:hover {
+  color: var(--text-primary);
+}
+.panel-tab.active {
+  color: var(--accent-amber);
+  border-bottom-color: var(--accent-amber);
+}
+
+.tab-pane {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+.tab-pane.hidden {
+  display: none;
+}
+
+/* =========================================================================
+   Roof Drawing Toolbar & Panel Controls
+   ========================================================================= */
+.roof-toolbar {
+  position: absolute;
+  top: calc(var(--safe-edge) + 56px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 880;
+  width: min(520px, calc(100vw - 48px));
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--surface-glass-strong);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.roof-toolbar.hidden {
+  display: none;
+}
+
+.roof-bar-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+
+.roof-hint {
+  font-size: var(--fs-12);
+  font-weight: var(--fw-medium);
+  color: var(--text-primary);
+}
+
+.roof-disclaimer {
+  font-size: var(--fs-11);
+  color: var(--text-muted);
+}
+
+.roof-bar-bottom {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+
+.roof-live-stats {
+  font-size: var(--fs-12);
+  font-weight: var(--fw-semibold);
+  color: var(--accent-amber);
+  font-variant-numeric: tabular-nums;
+}
+
+.roof-bar-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.btn-secondary-sm,
+.btn-primary-sm {
+  height: 30px;
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-sm);
+  font-size: var(--fs-12);
+  font-weight: var(--fw-medium);
+  cursor: pointer;
+  transition: filter var(--motion-fast) var(--ease-out), background var(--motion-fast) var(--ease-out);
+}
+.btn-secondary-sm {
+  background: var(--surface-inset);
+  border: 1px solid var(--border-glass);
+  color: var(--text-primary);
+}
+.btn-secondary-sm:hover {
+  background: var(--surface-hover);
+}
+.btn-secondary-sm.hidden {
+  display: none;
+}
+.btn-primary-sm {
+  background: var(--accent-amber);
+  border: none;
+  color: #080A12;
+  font-weight: var(--fw-semibold);
+}
+.btn-primary-sm:hover {
+  filter: brightness(1.06);
+}
+
+body.roof-mode .place-readout,
+body.roof-mode .sun-dial,
+body.roof-mode .atlas-legend,
+body.roof-mode .lens-dock {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.roof-panel-row {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.btn-draw-roof {
+  width: 100%;
+  height: 36px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--accent-amber-border);
+  background: var(--accent-amber-soft);
+  color: var(--accent-amber);
+  font-size: var(--fs-12);
+  font-weight: var(--fw-semibold);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  cursor: pointer;
+  transition: background var(--motion-fast) var(--ease-out);
+}
+.btn-draw-roof:hover {
+  background: rgba(255, 184, 77, 0.24);
+}
+.btn-draw-roof.hidden {
+  display: none;
+}
+
+.roof-panel-summary {
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--surface-inset);
+  border: 1px solid var(--accent-amber-border);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.roof-panel-summary.hidden {
+  display: none;
+}
+
+.roof-summary-line {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--fs-12);
+  font-weight: var(--fw-medium);
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.roof-summary-btns {
+  display: flex;
+  gap: var(--space-2);
+}
+
+.btn-link-sm {
+  background: transparent;
+  border: none;
+  color: var(--accent-amber);
+  font-size: var(--fs-11);
+  font-weight: var(--fw-semibold);
+  cursor: pointer;
+}
+.btn-link-sm:hover {
+  text-decoration: underline;
+}
+
+/* =========================================================================
+   Tilt & Direction Controls
+   ========================================================================= */
+.orientation-card {
+  padding: var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--surface-inset);
+  border: 1px solid var(--border-glass);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.orient-row {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.orient-label {
+  display: flex;
+  justify-content: space-between;
+  font-size: var(--fs-12);
+  color: var(--text-muted);
+}
+.orient-label strong {
+  color: var(--text-primary);
+  font-weight: var(--fw-semibold);
+  font-variant-numeric: tabular-nums;
+}
+
+.orient-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 4px;
+  border-radius: var(--radius-pill);
+  background: rgba(255, 255, 255, 0.14);
+  outline: none;
+  cursor: pointer;
+}
+.orient-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--accent-amber);
+  border: 2px solid var(--bg-canvas);
+  cursor: grab;
+}
+.orient-slider::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--accent-amber);
+  border: 2px solid var(--bg-canvas);
+  cursor: grab;
+}
+
+.compass-control {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.compass-presets {
+  display: flex;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.dir-btn {
+  width: 24px;
+  height: 22px;
+  border-radius: 6px;
+  border: 1px solid var(--border-glass);
+  background: var(--surface-inset);
+  color: var(--text-muted);
+  font-size: var(--fs-11);
+  font-weight: var(--fw-semibold);
+  cursor: pointer;
+  transition: all var(--motion-fast) var(--ease-out);
+}
+.dir-btn:hover,
+.dir-btn.active {
+  background: var(--accent-amber-soft);
+  border-color: var(--accent-amber-border);
+  color: var(--accent-amber);
+}
+
+.tilt-hint {
+  font-size: var(--fs-11);
+  color: var(--text-muted);
+  line-height: 1.35;
+}
+
+/* =========================================================================
+   Sun Tab (SunCalc)
+   ========================================================================= */
+.polar-banner {
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--accent-amber-soft);
+  border: 1px solid var(--accent-amber-border);
+  font-size: var(--fs-12);
+  font-weight: var(--fw-medium);
+  color: var(--text-primary);
+}
+.polar-banner.hidden {
+  display: none;
+}
+
+.sun-metrics-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-2);
+}
+
+.sun-metric-card {
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--surface-inset);
+  border: 1px solid var(--border-glass);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.sun-metric-card.wide {
+  grid-column: 1 / -1;
+}
+
+.sun-metric-lbl {
+  font-size: var(--fs-11);
+  color: var(--text-muted);
+}
+
+.sun-metric-val {
+  font-family: var(--font-display);
+  font-size: var(--fs-14);
+  font-weight: var(--fw-semibold);
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.sun-chart-block {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.sun-chart-box {
+  height: 155px;
+  padding: var(--space-2);
+  border-radius: var(--radius-sm);
+  background: var(--surface-inset);
+  border: 1px solid var(--border-glass);
+}
+.sun-chart-box.compact {
+  height: 135px;
+}
+
+/* =========================================================================
    Toasts
    ========================================================================= */
 #toast-container {
@@ -1486,8 +2001,17 @@ body.panel-collapsed .panel-scroll {
     right: calc(var(--safe-edge) + env(safe-area-inset-right));
   }
 
-  .place-readout {
+  .place-search-wrap {
     top: calc(var(--safe-edge) + env(safe-area-inset-top) + 52px);
+    left: calc(var(--safe-edge) + env(safe-area-inset-left));
+    right: calc(var(--safe-edge) + env(safe-area-inset-right));
+    transform: none;
+    width: auto;
+    min-width: 0;
+  }
+
+  .place-readout {
+    top: calc(var(--safe-edge) + env(safe-area-inset-top) + 108px);
     left: calc(var(--safe-edge) + env(safe-area-inset-left));
     right: calc(var(--safe-edge) + env(safe-area-inset-right) + 56px);
     width: auto;
@@ -1499,7 +2023,7 @@ body.panel-collapsed .panel-scroll {
   }
 
   .maplibregl-ctrl-top-right {
-    top: calc(var(--safe-edge) + env(safe-area-inset-top) + 52px);
+    top: calc(var(--safe-edge) + env(safe-area-inset-top) + 108px);
     right: calc(var(--safe-edge) + env(safe-area-inset-right));
   }
   .maplibregl-ctrl-group button {
@@ -1508,7 +2032,7 @@ body.panel-collapsed .panel-scroll {
   }
 
   .lens-dock {
-    top: calc(var(--safe-edge) + env(safe-area-inset-top) + 130px);
+    top: calc(var(--safe-edge) + env(safe-area-inset-top) + 186px);
     right: calc(var(--safe-edge) + env(safe-area-inset-right));
     transform: none;
     padding: var(--space-1);
@@ -1557,6 +2081,19 @@ body.panel-collapsed .panel-scroll {
   body.card-open .sun-dial,
   body.card-open .atlas-legend {
     opacity: 0;
+    pointer-events: none;
+  }
+
+  .roof-toolbar {
+    top: calc(var(--safe-edge) + env(safe-area-inset-top) + 108px);
+    left: calc(var(--safe-edge) + env(safe-area-inset-left));
+    right: calc(var(--safe-edge) + env(safe-area-inset-right));
+    transform: none;
+    width: auto;
+  }
+
+  body.roof-mode .click-panel {
+    transform: translateY(100%);
     pointer-events: none;
   }
 

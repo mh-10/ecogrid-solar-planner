@@ -42,9 +42,13 @@ Explore global sunshine, cloud cover, and temperature across the seasons, and es
 | Feature | Description |
 | :--- | :--- |
 | **Switchable Map Layers** | Crossfade smoothly between **Sunshine** (`kWh/m²/day`), **Cloud Cover** (`%`), and **Temperature** (`°C`), plus optional value contour isolines and a day/night shadow toggle. |
+| **Place Search (Nominatim)** | Search cities or addresses with debounced backend geocoding, rate-limited caching, keyboard navigation, and smooth fly-to estimates. |
 | **Circular Sun Dial** | Drag around the 12-month ring, tap any month notch, or press play to animate seasonal shifts smoothly across the year. |
 | **Zero-Latency Hover Readout** | Move over any city, physical region, or ocean to view interpolated monthly values and global percentile rankings with zero external API calls. |
 | **Click-to-Simulate (PVWatts)** | Click anywhere on Earth to estimate annual solar electricity production (`kWh/year`), a 0–100 Sun Score, and capacity factor via NREL PVWatts v8. |
+| **Satellite Roof Drawing** | Switch to Esri satellite imagery, outline a roof polygon, and auto-pack 400 W panels aligned to the longest edge (65% usable area footprint estimate). |
+| **Tilt & Direction Controls** | Adjust roof tilt (`0°–60°`) and facing direction (`N/E/S/W` or `0°–359°`) with latitude-based rule-of-thumb defaults and live PVWatts updates. |
+| **Client-Side Sun Tab** | View today's sunrise, sunset, solar noon, noon sun angle, day length, solstice/equinox sun-path curves, and 12-month day lengths (including polar day/night). |
 | **12-Month Production Chart** | Inspect seasonal monthly generation in a compact Chart.js bar chart with peak-month highlighting and customizable system size (`kW`). |
 | **Saved Locations** | Save and label interesting sites in SQLite, reopen them from the top-right saved list, or remove entries anytime. |
 | **Live Connection Indicator** | Real-time status pill (`Live`, `Waking up`, or `Offline`) with a details popover showing active data sources and last update time. |
@@ -120,6 +124,8 @@ flowchart LR
 | :--- | :--- | :--- |
 | **NREL PVWatts v8** | Site-specific monthly & annual AC solar production (`kWh`), solar radiation, and capacity factor estimates | [pvwatts.nrel.gov](https://pvwatts.nrel.gov/) · API via `developer.nlr.gov` |
 | **NASA POWER** | Precomputed global monthly climatology for irradiance (`ALLSKY_SFC_SW_DWN`), cloud amount (`CLOUD_AMT`), and 2m temperature (`T2M`) | [power.larc.nasa.gov](https://power.larc.nasa.gov/) (CERES SYN1deg & MERRA-2) |
+| **OpenStreetMap Nominatim** | Backend-proxied city and address search (`/api/geocode`) with rate limiting and caching | [nominatim.openstreetmap.org](https://nominatim.openstreetmap.org/) · © OpenStreetMap contributors |
+| **Esri World Imagery** | High-resolution satellite tiles used during rooftop polygon drawing | Tiles © Esri — Source: Esri, Maxar, Earthstar Geographics |
 | **Open-Meteo** | Weather and climate archive evaluated for extended future atlas layers | [open-meteo.com](https://open-meteo.com/) |
 | **OpenFreeMap / OpenMapTiles / OSM** | Dark vector base map tiles, coastlines, boundaries, and place labels | [openfreemap.org](https://openfreemap.org/) · MapLibre \| OpenFreeMap © OpenMapTiles · Data from [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors |
 
@@ -130,8 +136,8 @@ flowchart LR
 | Layer | Technology |
 | :--- | :--- |
 | **Backend** | Python, Flask, Flask-CORS, Gunicorn, SQLite, `requests`, `python-dotenv` |
-| **Mapping & GPU Rendering** | MapLibre GL JS `4.7.1`, custom WebGL2 / WebGL1 fragment shader (`SolarHeatmapLayer`) |
-| **Charts & Styling** | Chart.js `4.4.3`, CSS design tokens (`Sora` & `Inter` typography), unified inline SVG icons |
+| **Mapping & Geometry** | MapLibre GL JS `4.7.1`, custom WebGL2 / WebGL1 fragment shader (`SolarHeatmapLayer`), Mapbox GL Draw `1.4.3`, Turf.js `7` |
+| **Charts, Astronomy & Styling** | Chart.js `4.4.3`, SunCalc `1.9.0`, CSS design tokens (`Sora` & `Inter` typography), unified inline SVG icons |
 | **Deployment** | Render (auto-deployed from GitHub `main`) |
 
 ---
@@ -142,12 +148,10 @@ Planned additions (not yet built):
 
 - [ ] **Snow Cover & Albedo Lens** — Seasonal snow depth / surface reflectance layer from NASA POWER / Open-Meteo.
 - [ ] **US Electricity Prices & Grid Mix** — Regional utility rates and generation mix overlays via EIA data.
-- [ ] **Place Search** — Geocoding search bar powered by OpenStreetMap Nominatim to fly directly to any city or address.
-- [ ] **Solar Position Overlay** — Interactive solar elevation and day-length curves via SunCalc.
 
 ---
 
 ## Notes
 
-- **Approximate estimates:** PVWatts calculations assume default residential array parameters (fixed open-rack / roof-mount defaults, 20° tilt, 180° azimuth, 14% system losses) and are intended for exploration rather than engineering sign-off.
+- **Approximate estimates:** PVWatts calculations assume residential fixed array defaults (14% system losses with adjustable latitude-based default tilt and hemisphere direction) and are intended for exploration rather than engineering sign-off.
 - **Cold-start wake time:** The live demo runs on a free-tier Render instance and may take 20–40 seconds to wake up on the first visit after inactivity (indicated by the **Waking up** status pill).
