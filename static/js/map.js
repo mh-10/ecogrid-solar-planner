@@ -70,6 +70,12 @@ function mountStaticIcons() {
   setHtml("btn-close-card", "close", 16);
   setHtml("retry-btn-icon", "refresh", 14);
   setHtml("roof-btn-icon", "roof", 14);
+  setHtml("roof-undo-icon", "undo", 14);
+  setHtml("roof-redo-icon", "redo", 14);
+  setHtml("roof-clear-icon", "trash", 14);
+  setHtml("roof-cancel-icon", "close", 14);
+  setHtml("roof-done-icon", "check", 14);
+  setHtml("roof-delete-pt-icon", "trash", 14);
   setHtml("save-btn-icon", "save", 14);
   setHtml("more-chevron", "chevron-down", 14);
 }
@@ -825,6 +831,7 @@ function initClickPanelControls() {
 
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape" && document.body.classList.contains("card-open")) {
+      if (_roofTool && _roofTool.isActive()) return;
       setCardOpen(false);
     }
   });

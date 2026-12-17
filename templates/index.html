@@ -14,20 +14,15 @@
     href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Sora:wght@400;500;600&display=swap"
   />
 
-  <!-- ── MapLibre GL + Draw CSS ────────────────────────────────────── -->
+  <!-- ── MapLibre GL CSS ───────────────────────────────────────────── -->
   <link
     rel="stylesheet"
     href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css"
     crossorigin=""
   />
-  <link
-    rel="stylesheet"
-    href="https://unpkg.com/@mapbox/mapbox-gl-draw@1.4.3/dist/mapbox-gl-draw.css"
-    crossorigin=""
-  />
 
   <!-- ── App Styles ──────────────────────────────────────────────────── -->
-  <link rel="stylesheet" href="/static/css/style.css" />
+  <link rel="stylesheet" href="/static/css/style.css?v=4" />
 </head>
 <body>
 
@@ -280,21 +275,98 @@
       id="roof-toolbar"
       aria-label="Roof drawing controls"
     >
-      <div class="roof-bar-top">
-        <span class="roof-hint" id="roof-hint-text">
-          Click the corners of your roof. Double-click to finish.
-        </span>
-        <span class="roof-disclaimer">Flat footprint estimate — not an engineering design.</span>
+      <div class="roof-bar-header">
+        <span class="roof-hint" id="roof-hint-text">Click the corners of your roof</span>
+        <span class="roof-live-stats" id="roof-live-stats">0 m² · 0 panels</span>
       </div>
-      <div class="roof-bar-bottom">
-        <span class="roof-live-stats" id="roof-live-stats">No roof outlined yet</span>
-        <div class="roof-bar-actions">
-          <button type="button" class="btn-secondary-sm" id="btn-roof-finish">Finish shape</button>
-          <button type="button" class="btn-secondary-sm" id="btn-roof-clear">Clear</button>
-          <button type="button" class="btn-primary-sm" id="btn-roof-done">Done</button>
+
+      <div class="roof-invalid-msg hidden" id="roof-invalid-msg" role="status"></div>
+
+      <div
+        class="roof-clear-confirm hidden"
+        id="roof-clear-confirm"
+        role="alertdialog"
+        aria-label="Confirm clearing roof drawing"
+      >
+        <span class="roof-confirm-text">Clear drawing?</span>
+        <div class="roof-confirm-actions">
+          <button type="button" class="btn-danger-sm" id="btn-roof-clear-yes">Yes</button>
+          <button type="button" class="btn-secondary-sm" id="btn-roof-clear-no">No</button>
         </div>
       </div>
+
+      <div class="roof-bar-actions" id="roof-bar-actions">
+        <button
+          type="button"
+          class="roof-tool-btn"
+          id="btn-roof-undo"
+          aria-label="Undo last point (Ctrl/Cmd+Z)"
+          title="Undo last point (Ctrl/Cmd+Z)"
+          disabled
+        >
+          <span class="roof-tool-icon" id="roof-undo-icon" aria-hidden="true"></span>
+          <span>Undo</span>
+        </button>
+        <button
+          type="button"
+          class="roof-tool-btn"
+          id="btn-roof-redo"
+          aria-label="Redo last undone change"
+          title="Redo (Ctrl+Shift+Z)"
+          disabled
+        >
+          <span class="roof-tool-icon" id="roof-redo-icon" aria-hidden="true"></span>
+          <span>Redo</span>
+        </button>
+        <button
+          type="button"
+          class="roof-tool-btn"
+          id="btn-roof-clear"
+          aria-label="Clear all points"
+          title="Clear all"
+          disabled
+        >
+          <span class="roof-tool-icon" id="roof-clear-icon" aria-hidden="true"></span>
+          <span>Clear all</span>
+        </button>
+        <button
+          type="button"
+          class="roof-tool-btn"
+          id="btn-roof-cancel"
+          aria-label="Cancel roof drawing (Esc)"
+          title="Cancel (Esc)"
+        >
+          <span class="roof-tool-icon" id="roof-cancel-icon" aria-hidden="true"></span>
+          <span>Cancel</span>
+        </button>
+        <button
+          type="button"
+          class="roof-tool-btn primary"
+          id="btn-roof-done"
+          aria-label="Finish roof drawing (Enter)"
+          title="Done (Enter)"
+          disabled
+        >
+          <span class="roof-tool-icon" id="roof-done-icon" aria-hidden="true"></span>
+          <span>Done</span>
+        </button>
+      </div>
+
+      <span class="roof-disclaimer">Flat footprint estimate — not an engineering design.</span>
     </section>
+
+    <!-- ── Point Delete Context Popup (Right-click / Long-press) ────── -->
+    <div
+      class="floating-panel roof-point-menu hidden"
+      id="roof-point-menu"
+      role="menu"
+      aria-label="Corner actions"
+    >
+      <button type="button" class="roof-delete-pt-btn" id="btn-delete-roof-point" role="menuitem">
+        <span class="roof-tool-icon" id="roof-delete-pt-icon" aria-hidden="true"></span>
+        <span>Delete point</span>
+      </button>
+    </div>
 
     <!-- ── Floating Click Panel (Desktop bottom-right / Mobile Sheet) -->
     <aside
@@ -640,16 +712,11 @@
   ></script>
 
   <script
-    src="https://unpkg.com/@mapbox/mapbox-gl-draw@1.4.3/dist/mapbox-gl-draw.js"
-    crossorigin="anonymous"
-  ></script>
-
-  <script
     src="https://cdn.jsdelivr.net/npm/suncalc@1.9.0/suncalc.js"
     crossorigin="anonymous"
   ></script>
 
-  <script src="/static/js/icons.js"></script>
+  <script src="/static/js/icons.js?v=3"></script>
   <script src="/static/js/layers.js"></script>
   <script src="/static/js/gazetteer.js"></script>
   <script src="/static/js/search.js?v=2"></script>
@@ -657,9 +724,9 @@
   <script src="/static/js/heatmap.js"></script>
   <script src="/static/js/timeline.js"></script>
   <script src="/static/js/chart.js"></script>
-  <script src="/static/js/roof.js"></script>
+  <script src="/static/js/roof.js?v=4"></script>
   <script src="/static/js/suntab.js"></script>
-  <script src="/static/js/map.js?v=2"></script>
+  <script src="/static/js/map.js?v=3"></script>
 
 </body>
 </html>

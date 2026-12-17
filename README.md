@@ -136,7 +136,7 @@ flowchart LR
 | Layer | Technology |
 | :--- | :--- |
 | **Backend** | Python, Flask, Flask-CORS, Gunicorn, SQLite, `requests`, `python-dotenv` |
-| **Mapping & Geometry** | MapLibre GL JS `4.7.1`, custom WebGL2 / WebGL1 fragment shader (`SolarHeatmapLayer`), Mapbox GL Draw `1.4.3`, Turf.js `7` |
+| **Mapping & Geometry** | MapLibre GL JS `4.7.1`, custom WebGL2 / WebGL1 fragment shader (`SolarHeatmapLayer`), native GeoJSON roof editor (`EcoRoofTool`), Turf.js `7` |
 | **Charts, Astronomy & Styling** | Chart.js `4.4.3`, SunCalc `1.9.0`, CSS design tokens (`Sora` & `Inter` typography), unified inline SVG icons |
 | **Deployment** | Render (auto-deployed from GitHub `main`) |
 
