@@ -146,11 +146,13 @@ summary:focus-visible,
   text-decoration: none;
 }
 
-/* Zoom controls — right side vertical pill, away from Sun Dial */
+/* Zoom controls — dedicated bottom-right corner above attribution, away from Dock & Legend */
 .maplibregl-ctrl-top-right {
-  top: calc(var(--safe-edge) + 56px);
-  right: var(--safe-edge);
-  z-index: 810;
+  top: auto !important;
+  bottom: calc(var(--safe-edge) + env(safe-area-inset-bottom) + 20px) !important;
+  right: calc(var(--safe-edge) + env(safe-area-inset-right)) !important;
+  z-index: 830;
+  transition: bottom var(--motion-base) var(--ease-out), opacity var(--motion-fast) var(--ease-out);
 }
 .maplibregl-ctrl-top-right .maplibregl-ctrl {
   margin: 0 !important;
@@ -768,20 +770,48 @@ summary:focus-visible,
 }
 
 /* =========================================================================
-   Right Edge: Vertical Lens Dock
+   Right Edge: Adaptive Vertical Lens Dock Rail
    ========================================================================= */
-.lens-dock {
+.right-dock-rail {
   position: absolute;
-  top: 50%;
-  right: var(--safe-edge);
-  transform: translateY(-50%);
+  top: calc(var(--safe-edge) + env(safe-area-inset-top) + 56px);
+  bottom: calc(var(--safe-edge) + env(safe-area-inset-bottom) + 106px);
+  right: calc(var(--safe-edge) + env(safe-area-inset-right));
   z-index: 820;
-  padding: var(--space-2);
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  pointer-events: none;
+}
+
+.lens-dock {
+  pointer-events: auto;
+  max-height: 100%;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  padding: clamp(5px, 0.9vh, 8px);
   border-radius: var(--radius-pill);
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: var(--space-2);
+  gap: clamp(4px, 0.75vh, 8px);
+}
+.lens-dock::-webkit-scrollbar {
+  display: none;
+}
+.lens-dock.fade-top:not(.fade-bottom) {
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 18px, #000 100%);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 18px, #000 100%);
+}
+.lens-dock.fade-bottom:not(.fade-top) {
+  -webkit-mask-image: linear-gradient(to bottom, #000 0, #000 calc(100% - 18px), transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 0, #000 calc(100% - 18px), transparent 100%);
+}
+.lens-dock.fade-top.fade-bottom {
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 18px, #000 calc(100% - 18px), transparent 100%);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 18px, #000 calc(100% - 18px), transparent 100%);
 }
 
 .lens-list,
@@ -789,14 +819,16 @@ summary:focus-visible,
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: var(--space-2);
+  gap: clamp(4px, 0.75vh, 8px);
+  flex-shrink: 0;
 }
 
 .dock-divider {
   width: 24px;
   height: 1px;
   background: var(--border-glass);
-  margin: var(--space-1) 0;
+  margin: 2px 0;
+  flex-shrink: 0;
 }
 
 .lens-btn {
@@ -806,11 +838,12 @@ summary:focus-visible,
   cursor: pointer;
   color: var(--text-muted);
   border-radius: 50%;
+  flex-shrink: 0;
 }
 
 .lens-circle {
-  width: 44px;
-  height: 44px;
+  width: clamp(38px, 5vh, 46px);
+  height: clamp(38px, 5vh, 46px);
   border-radius: 50%;
   display: flex;
   align-items: center;
@@ -2385,7 +2418,7 @@ body.roof-mode .lens-dock {
   .place-readout {
     top: calc(var(--safe-edge) + env(safe-area-inset-top) + 108px);
     left: calc(var(--safe-edge) + env(safe-area-inset-left));
-    right: calc(var(--safe-edge) + env(safe-area-inset-right) + 56px);
+    right: calc(var(--safe-edge) + env(safe-area-inset-right) + 60px);
     width: auto;
     padding: var(--space-3);
   }
@@ -2395,19 +2428,31 @@ body.roof-mode .lens-dock {
   }
 
   .maplibregl-ctrl-top-right {
-    top: calc(var(--safe-edge) + env(safe-area-inset-top) + 108px);
-    right: calc(var(--safe-edge) + env(safe-area-inset-right));
+    bottom: calc(var(--safe-edge) + env(safe-area-inset-bottom) + 20px) !important;
+  }
+  body.card-open .maplibregl-ctrl-top-right {
+    bottom: calc(30vh + 12px) !important;
   }
   .maplibregl-ctrl-group button {
     width: 36px !important;
     height: 32px !important;
   }
 
+  .right-dock-rail {
+    top: calc(var(--safe-edge) + env(safe-area-inset-top) + 108px);
+    bottom: calc(var(--safe-edge) + env(safe-area-inset-bottom) + 96px);
+  }
+  body.card-open .right-dock-rail {
+    bottom: calc(30vh + 86px);
+  }
+
   .lens-dock {
-    top: calc(var(--safe-edge) + env(safe-area-inset-top) + 186px);
-    right: calc(var(--safe-edge) + env(safe-area-inset-right));
-    transform: none;
     padding: var(--space-1);
+    gap: var(--space-1);
+  }
+
+  .lens-list,
+  .lens-utilities {
     gap: var(--space-1);
   }
 
@@ -2501,6 +2546,77 @@ body.roof-mode .lens-dock {
   }
   .name-group {
     grid-column: 1 / -1;
+  }
+}
+
+/* =========================================================================
+   Responsive — Landscape Phones / Ultra-Short Viewports (e.g. 844x390)
+   ========================================================================= */
+@media (max-height: 520px) and (min-width: 769px) {
+  .brand-caption {
+    display: none;
+  }
+
+  .place-search-wrap {
+    width: clamp(220px, calc(100vw - 380px), 340px);
+    min-width: 200px;
+  }
+
+  .place-readout {
+    top: calc(var(--safe-edge) + 52px);
+    width: 244px;
+    padding: var(--space-2) var(--space-3);
+  }
+  .readout-value {
+    font-size: var(--fs-20);
+  }
+  .readout-explanation {
+    display: none;
+  }
+
+  .sun-dial {
+    transform: scale(0.72);
+    transform-origin: bottom left;
+  }
+
+  .atlas-legend {
+    left: calc(var(--safe-edge) + 140px);
+    width: 204px;
+    padding: var(--space-2);
+  }
+
+  .maplibregl-ctrl-top-right {
+    bottom: calc(var(--safe-edge) + 16px) !important;
+  }
+  .maplibregl-ctrl-group button {
+    width: 36px !important;
+    height: 32px !important;
+  }
+
+  .right-dock-rail {
+    top: calc(var(--safe-edge) + 50px);
+    bottom: calc(var(--safe-edge) + 92px);
+  }
+
+  .lens-dock {
+    padding: 5px;
+    gap: 4px;
+  }
+  .lens-list,
+  .lens-utilities {
+    gap: 4px;
+  }
+  .lens-circle {
+    width: 36px;
+    height: 36px;
+  }
+
+  .click-panel {
+    width: min(344px, calc(100vw - 440px));
+    min-width: 290px;
+    max-height: calc(100dvh - var(--safe-edge) - 72px);
+    right: calc(var(--safe-edge) + 74px);
+    bottom: var(--safe-edge);
   }
 }
 

@@ -22,7 +22,7 @@
   />
 
   <!-- ── App Styles ──────────────────────────────────────────────────── -->
-  <link rel="stylesheet" href="/static/css/style.css?v=6" />
+  <link rel="stylesheet" href="/static/css/style.css?v=7" />
 </head>
 <body>
 
@@ -189,38 +189,40 @@
       </div>
     </div>
 
-    <!-- ── Right Edge: Vertical Lens Dock ──────────────────────────── -->
-    <nav class="floating-panel lens-dock" id="lens-dock" aria-label="Climate lenses">
-      <div class="lens-list" id="layer-buttons" role="tablist" aria-orientation="vertical">
-        <!-- Populated dynamically from AtlasLayers -->
-      </div>
+    <!-- ── Right Edge: Adaptive Vertical Lens Dock Rail ────────────── -->
+    <div class="right-dock-rail" id="right-dock-rail">
+      <nav class="floating-panel lens-dock" id="lens-dock" aria-label="Climate lenses">
+        <div class="lens-list" id="layer-buttons" role="tablist" aria-orientation="vertical">
+          <!-- Populated dynamically from AtlasLayers -->
+        </div>
 
-      <div class="dock-divider" aria-hidden="true"></div>
+        <div class="dock-divider" aria-hidden="true"></div>
 
-      <div class="lens-utilities">
-        <button
-          type="button"
-          class="lens-btn lens-utility active"
-          id="btn-toggle-contours"
-          aria-pressed="true"
-          aria-label="Toggle value contour lines"
-          title="Isolines — Toggle value contour lines"
-        >
-          <span class="lens-circle" id="icon-contours"></span>
-        </button>
+        <div class="lens-utilities">
+          <button
+            type="button"
+            class="lens-btn lens-utility active"
+            id="btn-toggle-contours"
+            aria-pressed="true"
+            aria-label="Toggle value contour lines"
+            title="Isolines — Toggle value contour lines"
+          >
+            <span class="lens-circle" id="icon-contours"></span>
+          </button>
 
-        <button
-          type="button"
-          class="lens-btn lens-utility"
-          id="btn-toggle-terminator"
-          aria-pressed="false"
-          aria-label="Toggle day and night shadow"
-          title="Day / Night — Toggle live sunlight shadow"
-        >
-          <span class="lens-circle" id="icon-terminator"></span>
-        </button>
-      </div>
-    </nav>
+          <button
+            type="button"
+            class="lens-btn lens-utility"
+            id="btn-toggle-terminator"
+            aria-pressed="false"
+            aria-label="Toggle day and night shadow"
+            title="Day / Night — Toggle live sunlight shadow"
+          >
+            <span class="lens-circle" id="icon-terminator"></span>
+          </button>
+        </div>
+      </nav>
+    </div>
 
     <!-- ── Bottom-Left: Circular Sun Dial ──────────────────────────── -->
     <section
@@ -811,7 +813,7 @@
   <script src="/static/js/chart.js"></script>
   <script src="/static/js/roof.js?v=4"></script>
   <script src="/static/js/suntab.js"></script>
-  <script src="/static/js/map.js?v=5"></script>
+  <script src="/static/js/map.js?v=7"></script>
 
 </body>
 </html>

@@ -649,6 +649,22 @@ function initLensDock() {
       termBtn.setAttribute("aria-pressed", next ? "true" : "false");
     });
   }
+
+  // Adaptive vertical scroll fade for the lens dock when viewport height is tight
+  const dock = document.getElementById("lens-dock");
+  if (dock) {
+    const updateDockFade = () => {
+      const canScroll = dock.scrollHeight > dock.clientHeight + 2;
+      dock.classList.toggle("fade-top", canScroll && dock.scrollTop > 4);
+      dock.classList.toggle(
+        "fade-bottom",
+        canScroll && dock.scrollTop + dock.clientHeight < dock.scrollHeight - 4
+      );
+    };
+    dock.addEventListener("scroll", updateDockFade, { passive: true });
+    window.addEventListener("resize", updateDockFade, { passive: true });
+    requestAnimationFrame(updateDockFade);
+  }
 }
 
 function selectLayer(layerId) {
