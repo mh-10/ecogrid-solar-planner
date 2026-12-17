@@ -22,7 +22,7 @@
   />
 
   <!-- ── App Styles ──────────────────────────────────────────────────── -->
-  <link rel="stylesheet" href="/static/css/style.css?v=4" />
+  <link rel="stylesheet" href="/static/css/style.css?v=6" />
 </head>
 <body>
 
@@ -72,6 +72,10 @@
             <div class="popover-meta-row">
               <span>Climate maps:</span>
               <strong>NASA POWER / Open-Meteo</strong>
+            </div>
+            <div class="popover-meta-row">
+              <span>US rates &amp; mix:</span>
+              <strong>EIA (Sept 2026 YTD)</strong>
             </div>
             <div class="popover-meta-row">
               <span>Last updated:</span>
@@ -543,6 +547,86 @@
               </button>
             </div>
 
+            <!-- US Estimated Savings & Grid Mix (EIA State Data) -->
+            <section class="savings-card" id="us-savings-card" aria-label="Estimated savings and grid mix">
+              <div class="savings-us-body" id="savings-us-body">
+                <div class="savings-head-row">
+                  <div class="savings-title-wrap">
+                    <span class="savings-title">Estimated savings</span>
+                    <span class="savings-rough-badge">Rough estimate</span>
+                  </div>
+                  <div class="savings-info-wrap" id="savings-info-wrap">
+                    <button
+                      type="button"
+                      class="savings-info-btn"
+                      id="btn-savings-info"
+                      aria-expanded="false"
+                      aria-controls="savings-info-popover"
+                    >
+                      <span id="savings-info-icon" aria-hidden="true"></span>
+                      <span>How is this estimated?</span>
+                    </button>
+                    <div
+                      class="floating-panel savings-popover hidden"
+                      id="savings-info-popover"
+                      role="dialog"
+                      aria-label="How savings are estimated"
+                    >
+                      <p>
+                        We multiply annual output (kWh) by your state's average residential EIA rate
+                        (or your custom rate). Showing <strong>85%–100%</strong> reflects that evening use,
+                        fixed utility fees, and export rules mean solar rarely offsets every kWh at full retail price.
+                      </p>
+                      <p class="savings-pop-meta" id="savings-pop-period">
+                        Source: U.S. EIA residential rates &amp; generation mix (September 2026 YTD).
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="savings-range-line">
+                  <span class="savings-range-val" id="savings-range-val">—</span>
+                  <span class="savings-range-unit">/ year</span>
+                </div>
+                <p class="savings-assumption" id="savings-assumption">
+                  85%–100% of annual output × residential rate (assumes partial grid offset).
+                </p>
+
+                <div class="savings-rate-row">
+                  <label for="custom-rate-input" class="savings-rate-label">
+                    Your rate <span class="muted-state-rate" id="state-avg-rate-label"></span>
+                  </label>
+                  <div class="rate-input-group">
+                    <input
+                      type="number"
+                      id="custom-rate-input"
+                      class="rate-input"
+                      min="1"
+                      max="100"
+                      step="0.1"
+                      placeholder="15.3"
+                      aria-label="Custom electricity rate in cents per kWh"
+                    />
+                    <span class="unit-tag">¢/kWh</span>
+                    <button type="button" class="btn-link-sm hidden" id="btn-reset-rate">Reset</button>
+                  </div>
+                </div>
+
+                <div class="grid-mix-block">
+                  <div class="grid-mix-header">
+                    <span class="grid-mix-title" id="grid-mix-state-label">State electricity mix</span>
+                    <span class="grid-clean-rank" id="grid-clean-rank">—</span>
+                  </div>
+                  <div class="grid-mix-bar" id="grid-mix-bar" role="img" aria-label="State electricity generation mix"></div>
+                  <div class="grid-mix-legend" id="grid-mix-legend"></div>
+                </div>
+              </div>
+
+              <div class="savings-non-us hidden" id="savings-non-us">
+                Savings and grid mix estimates are US only for now.
+              </div>
+            </section>
+
             <!-- Tilt & Direction Controls -->
             <div class="orientation-card">
               <div class="orient-row">
@@ -716,17 +800,18 @@
     crossorigin="anonymous"
   ></script>
 
-  <script src="/static/js/icons.js?v=3"></script>
-  <script src="/static/js/layers.js"></script>
+  <script src="/static/js/icons.js?v=5"></script>
+  <script src="/static/js/layers.js?v=5"></script>
   <script src="/static/js/gazetteer.js"></script>
   <script src="/static/js/search.js?v=2"></script>
   <script src="/static/js/terminator.js"></script>
-  <script src="/static/js/heatmap.js"></script>
+  <script src="/static/js/usenergy.js?v=5"></script>
+  <script src="/static/js/heatmap.js?v=5"></script>
   <script src="/static/js/timeline.js"></script>
   <script src="/static/js/chart.js"></script>
   <script src="/static/js/roof.js?v=4"></script>
   <script src="/static/js/suntab.js"></script>
-  <script src="/static/js/map.js?v=3"></script>
+  <script src="/static/js/map.js?v=5"></script>
 
 </body>
 </html>

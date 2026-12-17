@@ -36,3 +36,34 @@ If interrupted, resume from `scripts/.grid_checkpoint.json`:
 ```bash
 python scripts/build_solar_grid.py --source api --delay 2.1 --resume
 ```
+
+---
+
+# US Electricity Price & Grid Mix (`scripts/build_eia_data.py`)
+
+Generates static US state-level datasets (`50 states + DC`) for the **Electricity price** and **Clean grid** map layers and the **Estimated savings** panel:
+- `data/us-energy.json` — average residential retail electricity price (`¢/kWh`), electricity generation mix (`solar`, `wind`, `hydro`, `nuclear`, `gas`, `coal`, `other`), non-fossil clean percentage, and state percentile rankings.
+- `data/us-states.json` — simplified US Census cartographic state polygons.
+
+The browser loads these static JSON files once and never calls the EIA API directly (`EIA_API_KEY` stays strictly server-side / build-time).
+
+## Last Updated
+- **Period:** `September 2026 YTD`
+- **Generated:** `2026-12-17T05:40:07Z`
+- **Source:** U.S. Energy Information Administration (EIA) Electric Power Monthly Tables `5.6.B` and `1.3.B–1.18.B`
+
+## How to Re-run
+
+### Using an EIA Open Data API v2 Key (Server-Side Env Var)
+Set `EIA_API_KEY` in your `.env` file or shell environment, then run:
+
+```bash
+python scripts/build_eia_data.py --source api
+```
+
+### Direct EIA Official Tables Mode (Zero API Key Required)
+Fetches the latest official published Electric Power Monthly `.xlsx` tables directly from `www.eia.gov` (also runs automatically in default `--source auto` mode when `EIA_API_KEY` is unset):
+
+```bash
+python scripts/build_eia_data.py --source tables
+```

@@ -1,0 +1,895 @@
+{
+  "meta": {
+    "source": "U.S. Energy Information Administration (EIA) Electric Power Monthly Tables 5.6.B & 1.3.B\u20131.18.B",
+    "source_mode": "eia_epm_tables",
+    "period": "September 2026 YTD",
+    "generated_at": "2026-12-17T05:40:07Z",
+    "script": "scripts/build_eia_data.py",
+    "states_count": 51,
+    "stats": {
+      "price_cents": {
+        "min": 12.62,
+        "p2": 13.03,
+        "p50": 15.97,
+        "p98": 32.35,
+        "max": 46.64
+      },
+      "clean_pct": {
+        "min": 5.9,
+        "p2": 10.3,
+        "p50": 45.0,
+        "p98": 89.4,
+        "max": 99.6
+      }
+    }
+  },
+  "states": {
+    "AL": {
+      "code": "AL",
+      "name": "Alabama",
+      "price_cents": 16.53,
+      "clean_pct": 39.3,
+      "mix": {
+        "solar": 1.4,
+        "wind": 0.0,
+        "hydro": 5.0,
+        "nuclear": 30.8,
+        "gas": 46.3,
+        "coal": 14.4,
+        "other": 2.1
+      },
+      "clean_percentile": 36,
+      "price_percentile": 54
+    },
+    "AK": {
+      "code": "AK",
+      "name": "Alaska",
+      "price_cents": 27.38,
+      "clean_pct": 30.7,
+      "mix": {
+        "solar": 0.6,
+        "wind": 1.6,
+        "hydro": 28.0,
+        "nuclear": 0.0,
+        "gas": 43.0,
+        "coal": 10.4,
+        "other": 16.4
+      },
+      "clean_percentile": 20,
+      "price_percentile": 86
+    },
+    "AZ": {
+      "code": "AZ",
+      "name": "Arizona",
+      "price_cents": 15.3,
+      "clean_pct": 52.3,
+      "mix": {
+        "solar": 20.6,
+        "wind": 3.0,
+        "hydro": 3.8,
+        "nuclear": 24.8,
+        "gas": 41.6,
+        "coal": 6.0,
+        "other": 0.2
+      },
+      "clean_percentile": 64,
+      "price_percentile": 38
+    },
+    "AR": {
+      "code": "AR",
+      "name": "Arkansas",
+      "price_cents": 13.85,
+      "clean_pct": 38.0,
+      "mix": {
+        "solar": 10.2,
+        "wind": 0.9,
+        "hydro": 5.2,
+        "nuclear": 20.6,
+        "gas": 35.9,
+        "coal": 25.9,
+        "other": 1.3
+      },
+      "clean_percentile": 34,
+      "price_percentile": 14
+    },
+    "CA": {
+      "code": "CA",
+      "name": "California",
+      "price_cents": 32.35,
+      "clean_pct": 73.9,
+      "mix": {
+        "solar": 41.9,
+        "wind": 6.6,
+        "hydro": 11.3,
+        "nuclear": 7.8,
+        "gas": 26.1,
+        "coal": 0.0,
+        "other": 6.3
+      },
+      "clean_percentile": 92,
+      "price_percentile": 98
+    },
+    "CO": {
+      "code": "CO",
+      "name": "Colorado",
+      "price_cents": 16.92,
+      "clean_pct": 51.6,
+      "mix": {
+        "solar": 17.6,
+        "wind": 30.5,
+        "hydro": 3.4,
+        "nuclear": 0.0,
+        "gas": 33.8,
+        "coal": 14.5,
+        "other": 0.2
+      },
+      "clean_percentile": 62,
+      "price_percentile": 58
+    },
+    "CT": {
+      "code": "CT",
+      "name": "Connecticut",
+      "price_cents": 27.44,
+      "clean_pct": 43.0,
+      "mix": {
+        "solar": 6.4,
+        "wind": 0.0,
+        "hydro": 0.6,
+        "nuclear": 34.7,
+        "gas": 53.8,
+        "coal": 0.0,
+        "other": 4.5
+      },
+      "clean_percentile": 46,
+      "price_percentile": 88
+    },
+    "DE": {
+      "code": "DE",
+      "name": "Delaware",
+      "price_cents": 18.08,
+      "clean_pct": 11.3,
+      "mix": {
+        "solar": 10.1,
+        "wind": 0.1,
+        "hydro": 0.0,
+        "nuclear": 0.0,
+        "gas": 84.9,
+        "coal": 0.0,
+        "other": 4.9
+      },
+      "clean_percentile": 4,
+      "price_percentile": 64
+    },
+    "DC": {
+      "code": "DC",
+      "name": "District of Columbia",
+      "price_cents": 24.96,
+      "clean_pct": 84.0,
+      "mix": {
+        "solar": 77.1,
+        "wind": 0.0,
+        "hydro": 0.0,
+        "nuclear": 0.0,
+        "gas": 15.6,
+        "coal": 0.0,
+        "other": 7.3
+      },
+      "clean_percentile": 96,
+      "price_percentile": 82
+    },
+    "FL": {
+      "code": "FL",
+      "name": "Florida",
+      "price_cents": 15.25,
+      "clean_pct": 23.0,
+      "mix": {
+        "solar": 12.2,
+        "wind": 0.0,
+        "hydro": 0.1,
+        "nuclear": 9.6,
+        "gas": 71.3,
+        "coal": 4.5,
+        "other": 2.3
+      },
+      "clean_percentile": 16,
+      "price_percentile": 36
+    },
+    "GA": {
+      "code": "GA",
+      "name": "Georgia",
+      "price_cents": 15.58,
+      "clean_pct": 45.0,
+      "mix": {
+        "solar": 8.4,
+        "wind": 0.0,
+        "hydro": 1.6,
+        "nuclear": 32.0,
+        "gas": 39.8,
+        "coal": 15.0,
+        "other": 3.2
+      },
+      "clean_percentile": 50,
+      "price_percentile": 46
+    },
+    "HI": {
+      "code": "HI",
+      "name": "Hawaii",
+      "price_cents": 46.64,
+      "clean_pct": 34.0,
+      "mix": {
+        "solar": 24.6,
+        "wind": 4.8,
+        "hydro": 1.0,
+        "nuclear": 0.0,
+        "gas": 0.0,
+        "coal": 0.0,
+        "other": 69.6
+      },
+      "clean_percentile": 26,
+      "price_percentile": 100
+    },
+    "ID": {
+      "code": "ID",
+      "name": "Idaho",
+      "price_cents": 13.14,
+      "clean_pct": 72.9,
+      "mix": {
+        "solar": 11.4,
+        "wind": 12.6,
+        "hydro": 46.3,
+        "nuclear": 0.0,
+        "gas": 27.0,
+        "coal": 0.0,
+        "other": 2.7
+      },
+      "clean_percentile": 90,
+      "price_percentile": 4
+    },
+    "IL": {
+      "code": "IL",
+      "name": "Illinois",
+      "price_cents": 19.22,
+      "clean_pct": 67.9,
+      "mix": {
+        "solar": 7.2,
+        "wind": 12.5,
+        "hydro": 0.0,
+        "nuclear": 48.0,
+        "gas": 17.7,
+        "coal": 14.3,
+        "other": 0.3
+      },
+      "clean_percentile": 86,
+      "price_percentile": 70
+    },
+    "IN": {
+      "code": "IN",
+      "name": "Indiana",
+      "price_cents": 17.04,
+      "clean_pct": 19.5,
+      "mix": {
+        "solar": 9.7,
+        "wind": 9.4,
+        "hydro": 0.3,
+        "nuclear": 0.0,
+        "gas": 38.4,
+        "coal": 41.6,
+        "other": 0.6
+      },
+      "clean_percentile": 10,
+      "price_percentile": 62
+    },
+    "IA": {
+      "code": "IA",
+      "name": "Iowa",
+      "price_cents": 14.6,
+      "clean_pct": 60.0,
+      "mix": {
+        "solar": 2.9,
+        "wind": 55.0,
+        "hydro": 1.8,
+        "nuclear": 0.0,
+        "gas": 11.3,
+        "coal": 28.6,
+        "other": 0.4
+      },
+      "clean_percentile": 76,
+      "price_percentile": 28
+    },
+    "KS": {
+      "code": "KS",
+      "name": "Kansas",
+      "price_cents": 15.33,
+      "clean_pct": 65.5,
+      "mix": {
+        "solar": 1.8,
+        "wind": 47.8,
+        "hydro": 0.0,
+        "nuclear": 15.8,
+        "gas": 6.6,
+        "coal": 27.7,
+        "other": 0.3
+      },
+      "clean_percentile": 82,
+      "price_percentile": 40
+    },
+    "KY": {
+      "code": "KY",
+      "name": "Kentucky",
+      "price_cents": 14.12,
+      "clean_pct": 10.3,
+      "mix": {
+        "solar": 3.9,
+        "wind": 0.0,
+        "hydro": 5.9,
+        "nuclear": 0.0,
+        "gas": 27.8,
+        "coal": 61.7,
+        "other": 0.7
+      },
+      "clean_percentile": 2,
+      "price_percentile": 20
+    },
+    "LA": {
+      "code": "LA",
+      "name": "Louisiana",
+      "price_cents": 13.28,
+      "clean_pct": 21.9,
+      "mix": {
+        "solar": 3.2,
+        "wind": 0.0,
+        "hydro": 0.9,
+        "nuclear": 16.2,
+        "gas": 71.7,
+        "coal": 5.2,
+        "other": 2.8
+      },
+      "clean_percentile": 14,
+      "price_percentile": 8
+    },
+    "ME": {
+      "code": "ME",
+      "name": "Maine",
+      "price_cents": 30.33,
+      "clean_pct": 64.5,
+      "mix": {
+        "solar": 21.1,
+        "wind": 17.9,
+        "hydro": 15.1,
+        "nuclear": 0.0,
+        "gas": 31.6,
+        "coal": 0.1,
+        "other": 14.2
+      },
+      "clean_percentile": 80,
+      "price_percentile": 96
+    },
+    "MD": {
+      "code": "MD",
+      "name": "Maryland",
+      "price_cents": 21.34,
+      "clean_pct": 50.1,
+      "mix": {
+        "solar": 10.3,
+        "wind": 1.7,
+        "hydro": 4.0,
+        "nuclear": 33.5,
+        "gas": 38.0,
+        "coal": 8.9,
+        "other": 3.6
+      },
+      "clean_percentile": 58,
+      "price_percentile": 74
+    },
+    "MA": {
+      "code": "MA",
+      "name": "Massachusetts",
+      "price_cents": 30.27,
+      "clean_pct": 43.4,
+      "mix": {
+        "solar": 30.6,
+        "wind": 6.1,
+        "hydro": 3.2,
+        "nuclear": 0.0,
+        "gas": 49.5,
+        "coal": 0.0,
+        "other": 10.6
+      },
+      "clean_percentile": 48,
+      "price_percentile": 94
+    },
+    "MI": {
+      "code": "MI",
+      "name": "Michigan",
+      "price_cents": 21.88,
+      "clean_pct": 35.3,
+      "mix": {
+        "solar": 4.6,
+        "wind": 7.5,
+        "hydro": 1.2,
+        "nuclear": 20.4,
+        "gas": 45.8,
+        "coal": 17.5,
+        "other": 3.0
+      },
+      "clean_percentile": 32,
+      "price_percentile": 76
+    },
+    "MN": {
+      "code": "MN",
+      "name": "Minnesota",
+      "price_cents": 16.54,
+      "clean_pct": 58.4,
+      "mix": {
+        "solar": 8.0,
+        "wind": 24.2,
+        "hydro": 1.5,
+        "nuclear": 22.9,
+        "gas": 19.3,
+        "coal": 21.6,
+        "other": 2.5
+      },
+      "clean_percentile": 74,
+      "price_percentile": 56
+    },
+    "MS": {
+      "code": "MS",
+      "name": "Mississippi",
+      "price_cents": 14.98,
+      "clean_pct": 19.2,
+      "mix": {
+        "solar": 4.8,
+        "wind": 0.6,
+        "hydro": 0.0,
+        "nuclear": 12.3,
+        "gas": 76.6,
+        "coal": 4.1,
+        "other": 1.6
+      },
+      "clean_percentile": 8,
+      "price_percentile": 32
+    },
+    "MO": {
+      "code": "MO",
+      "name": "Missouri",
+      "price_cents": 14.49,
+      "clean_pct": 31.5,
+      "mix": {
+        "solar": 6.5,
+        "wind": 9.5,
+        "hydro": 1.5,
+        "nuclear": 13.9,
+        "gas": 14.9,
+        "coal": 52.9,
+        "other": 0.8
+      },
+      "clean_percentile": 24,
+      "price_percentile": 26
+    },
+    "MT": {
+      "code": "MT",
+      "name": "Montana",
+      "price_cents": 14.28,
+      "clean_pct": 63.8,
+      "mix": {
+        "solar": 2.0,
+        "wind": 24.9,
+        "hydro": 36.8,
+        "nuclear": 0.0,
+        "gas": 4.3,
+        "coal": 29.6,
+        "other": 2.4
+      },
+      "clean_percentile": 78,
+      "price_percentile": 22
+    },
+    "NE": {
+      "code": "NE",
+      "name": "Nebraska",
+      "price_cents": 13.03,
+      "clean_pct": 48.1,
+      "mix": {
+        "solar": 1.0,
+        "wind": 27.1,
+        "hydro": 3.4,
+        "nuclear": 16.5,
+        "gas": 5.8,
+        "coal": 45.9,
+        "other": 0.3
+      },
+      "clean_percentile": 54,
+      "price_percentile": 2
+    },
+    "NV": {
+      "code": "NV",
+      "name": "Nevada",
+      "price_cents": 13.35,
+      "clean_pct": 45.3,
+      "mix": {
+        "solar": 34.3,
+        "wind": 0.6,
+        "hydro": 2.9,
+        "nuclear": 0.0,
+        "gas": 52.7,
+        "coal": 2.0,
+        "other": 7.5
+      },
+      "clean_percentile": 52,
+      "price_percentile": 10
+    },
+    "NH": {
+      "code": "NH",
+      "name": "New Hampshire",
+      "price_cents": 27.12,
+      "clean_pct": 65.9,
+      "mix": {
+        "solar": 2.8,
+        "wind": 2.4,
+        "hydro": 5.3,
+        "nuclear": 50.4,
+        "gas": 32.5,
+        "coal": 0.0,
+        "other": 6.6
+      },
+      "clean_percentile": 84,
+      "price_percentile": 84
+    },
+    "NJ": {
+      "code": "NJ",
+      "name": "New Jersey",
+      "price_cents": 24.14,
+      "clean_pct": 53.5,
+      "mix": {
+        "solar": 9.6,
+        "wind": 0.0,
+        "hydro": 0.0,
+        "nuclear": 42.9,
+        "gas": 45.1,
+        "coal": 0.0,
+        "other": 2.4
+      },
+      "clean_percentile": 66,
+      "price_percentile": 80
+    },
+    "NM": {
+      "code": "NM",
+      "name": "New Mexico",
+      "price_cents": 15.53,
+      "clean_pct": 57.0,
+      "mix": {
+        "solar": 19.1,
+        "wind": 37.4,
+        "hydro": 0.3,
+        "nuclear": 0.0,
+        "gas": 24.4,
+        "coal": 18.6,
+        "other": 0.2
+      },
+      "clean_percentile": 68,
+      "price_percentile": 44
+    },
+    "NY": {
+      "code": "NY",
+      "name": "New York",
+      "price_cents": 29.17,
+      "clean_pct": 50.3,
+      "mix": {
+        "solar": 8.4,
+        "wind": 4.5,
+        "hydro": 18.0,
+        "nuclear": 18.4,
+        "gas": 47.2,
+        "coal": 0.0,
+        "other": 3.5
+      },
+      "clean_percentile": 60,
+      "price_percentile": 92
+    },
+    "NC": {
+      "code": "NC",
+      "name": "North Carolina",
+      "price_cents": 15.0,
+      "clean_pct": 42.7,
+      "mix": {
+        "solar": 10.3,
+        "wind": 0.6,
+        "hydro": 2.6,
+        "nuclear": 28.3,
+        "gas": 42.4,
+        "coal": 14.5,
+        "other": 1.3
+      },
+      "clean_percentile": 44,
+      "price_percentile": 34
+    },
+    "ND": {
+      "code": "ND",
+      "name": "North Dakota",
+      "price_cents": 12.62,
+      "clean_pct": 40.6,
+      "mix": {
+        "solar": 0.0,
+        "wind": 35.4,
+        "hydro": 5.2,
+        "nuclear": 0.0,
+        "gas": 6.3,
+        "coal": 53.0,
+        "other": 0.1
+      },
+      "clean_percentile": 38,
+      "price_percentile": 0
+    },
+    "OH": {
+      "code": "OH",
+      "name": "Ohio",
+      "price_cents": 18.84,
+      "clean_pct": 20.3,
+      "mix": {
+        "solar": 7.2,
+        "wind": 1.9,
+        "hydro": 0.3,
+        "nuclear": 10.8,
+        "gas": 57.7,
+        "coal": 21.2,
+        "other": 0.9
+      },
+      "clean_percentile": 12,
+      "price_percentile": 66
+    },
+    "OK": {
+      "code": "OK",
+      "name": "Oklahoma",
+      "price_cents": 14.01,
+      "clean_pct": 49.1,
+      "mix": {
+        "solar": 2.5,
+        "wind": 44.1,
+        "hydro": 2.3,
+        "nuclear": 0.0,
+        "gas": 44.2,
+        "coal": 6.6,
+        "other": 0.3
+      },
+      "clean_percentile": 56,
+      "price_percentile": 16
+    },
+    "OR": {
+      "code": "OR",
+      "name": "Oregon",
+      "price_cents": 15.49,
+      "clean_pct": 68.9,
+      "mix": {
+        "solar": 6.2,
+        "wind": 14.6,
+        "hydro": 46.4,
+        "nuclear": 0.0,
+        "gas": 31.1,
+        "coal": 0.0,
+        "other": 1.7
+      },
+      "clean_percentile": 88,
+      "price_percentile": 42
+    },
+    "PA": {
+      "code": "PA",
+      "name": "Pennsylvania",
+      "price_cents": 21.24,
+      "clean_pct": 34.6,
+      "mix": {
+        "solar": 1.7,
+        "wind": 1.5,
+        "hydro": 1.0,
+        "nuclear": 29.9,
+        "gas": 57.9,
+        "coal": 6.8,
+        "other": 1.2
+      },
+      "clean_percentile": 28,
+      "price_percentile": 72
+    },
+    "RI": {
+      "code": "RI",
+      "name": "Rhode Island",
+      "price_cents": 29.14,
+      "clean_pct": 18.4,
+      "mix": {
+        "solar": 12.3,
+        "wind": 4.1,
+        "hydro": 0.0,
+        "nuclear": 0.0,
+        "gas": 79.5,
+        "coal": 0.0,
+        "other": 4.1
+      },
+      "clean_percentile": 6,
+      "price_percentile": 90
+    },
+    "SC": {
+      "code": "SC",
+      "name": "South Carolina",
+      "price_cents": 15.97,
+      "clean_pct": 58.1,
+      "mix": {
+        "solar": 4.8,
+        "wind": 0.0,
+        "hydro": 1.5,
+        "nuclear": 50.3,
+        "gas": 23.7,
+        "coal": 18.0,
+        "other": 1.7
+      },
+      "clean_percentile": 72,
+      "price_percentile": 50
+    },
+    "SD": {
+      "code": "SD",
+      "name": "South Dakota",
+      "price_cents": 14.75,
+      "clean_pct": 80.8,
+      "mix": {
+        "solar": 2.5,
+        "wind": 55.2,
+        "hydro": 23.0,
+        "nuclear": 0.0,
+        "gas": 11.7,
+        "coal": 7.4,
+        "other": 0.2
+      },
+      "clean_percentile": 94,
+      "price_percentile": 30
+    },
+    "TN": {
+      "code": "TN",
+      "name": "Tennessee",
+      "price_cents": 13.73,
+      "clean_pct": 57.0,
+      "mix": {
+        "solar": 2.9,
+        "wind": 0.0,
+        "hydro": 9.9,
+        "nuclear": 43.6,
+        "gas": 21.1,
+        "coal": 21.8,
+        "other": 0.7
+      },
+      "clean_percentile": 68,
+      "price_percentile": 12
+    },
+    "TX": {
+      "code": "TX",
+      "name": "Texas",
+      "price_cents": 16.01,
+      "clean_pct": 42.6,
+      "mix": {
+        "solar": 14.2,
+        "wind": 21.8,
+        "hydro": 0.2,
+        "nuclear": 6.2,
+        "gas": 47.1,
+        "coal": 10.3,
+        "other": 0.2
+      },
+      "clean_percentile": 42,
+      "price_percentile": 52
+    },
+    "UT": {
+      "code": "UT",
+      "name": "Utah",
+      "price_cents": 13.21,
+      "clean_pct": 28.5,
+      "mix": {
+        "solar": 23.7,
+        "wind": 1.8,
+        "hydro": 1.7,
+        "nuclear": 0.0,
+        "gas": 40.0,
+        "coal": 31.2,
+        "other": 1.6
+      },
+      "clean_percentile": 18,
+      "price_percentile": 6
+    },
+    "VT": {
+      "code": "VT",
+      "name": "Vermont",
+      "price_cents": 24.02,
+      "clean_pct": 99.6,
+      "mix": {
+        "solar": 30.5,
+        "wind": 13.6,
+        "hydro": 38.0,
+        "nuclear": 0.0,
+        "gas": 0.1,
+        "coal": 0.0,
+        "other": 17.8
+      },
+      "clean_percentile": 100,
+      "price_percentile": 78
+    },
+    "VA": {
+      "code": "VA",
+      "name": "Virginia",
+      "price_cents": 17.03,
+      "clean_pct": 41.2,
+      "mix": {
+        "solar": 10.9,
+        "wind": 0.0,
+        "hydro": 0.8,
+        "nuclear": 26.3,
+        "gas": 54.9,
+        "coal": 2.7,
+        "other": 4.4
+      },
+      "clean_percentile": 40,
+      "price_percentile": 60
+    },
+    "WA": {
+      "code": "WA",
+      "name": "Washington",
+      "price_cents": 14.47,
+      "clean_pct": 89.4,
+      "mix": {
+        "solar": 1.6,
+        "wind": 7.2,
+        "hydro": 71.1,
+        "nuclear": 8.7,
+        "gas": 10.5,
+        "coal": 0.0,
+        "other": 0.9
+      },
+      "clean_percentile": 98,
+      "price_percentile": 24
+    },
+    "WV": {
+      "code": "WV",
+      "name": "West Virginia",
+      "price_cents": 15.64,
+      "clean_pct": 5.9,
+      "mix": {
+        "solar": 0.7,
+        "wind": 2.8,
+        "hydro": 2.4,
+        "nuclear": 0.0,
+        "gas": 6.7,
+        "coal": 87.1,
+        "other": 0.3
+      },
+      "clean_percentile": 0,
+      "price_percentile": 48
+    },
+    "WI": {
+      "code": "WI",
+      "name": "Wisconsin",
+      "price_cents": 19.09,
+      "clean_pct": 30.9,
+      "mix": {
+        "solar": 8.2,
+        "wind": 2.7,
+        "hydro": 3.3,
+        "nuclear": 15.0,
+        "gas": 35.4,
+        "coal": 33.3,
+        "other": 2.1
+      },
+      "clean_percentile": 22,
+      "price_percentile": 68
+    },
+    "WY": {
+      "code": "WY",
+      "name": "Wyoming",
+      "price_cents": 14.09,
+      "clean_pct": 34.6,
+      "mix": {
+        "solar": 1.4,
+        "wind": 30.9,
+        "hydro": 2.3,
+        "nuclear": 0.0,
+        "gas": 16.5,
+        "coal": 48.6,
+        "other": 0.3
+      },
+      "clean_percentile": 28,
+      "price_percentile": 18
+    }
+  }
+}

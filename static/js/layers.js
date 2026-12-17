@@ -71,6 +71,7 @@
         domain: config.domain, // [min, max]
         decimals: config.decimals ?? 1,
         contourStep: config.contourStep ?? 1.0,
+        usOnly: Boolean(config.usOnly),
         legendTicks: config.legendTicks || [],
         stops: config.stops,
         lut: buildColorLut(config.stops),
@@ -189,6 +190,66 @@
       [0.72, 226, 212, 122, 108],
       [0.88, 232, 118, 88,  144],
       [1.00, 198, 46,  56,  174],
+    ],
+  });
+
+  AtlasLayers.register({
+    id: "price",
+    fieldIndex: 3,
+    usOnly: true,
+    label: "Electricity price",
+    shortLabel: "Price",
+    icon: "dollar",
+    unit: "¢/kWh",
+    decimals: 1,
+    contourStep: 4.0,
+    tooltip: "Average US residential electricity rate by state (EIA).",
+    // US states range: min=12.62, p2=13.03, p50=15.97, p98=32.35, max=46.64
+    domain: [12.0, 34.0],
+    legendTicks: [
+      { value: 12, label: "12¢" },
+      { value: 17, label: "17¢" },
+      { value: 22, label: "22¢" },
+      { value: 28, label: "28¢" },
+      { value: 34, label: "34¢+" },
+    ],
+    // Quiet cool indigo-slate -> violet -> warm terracotta -> amber -> pale gold
+    stops: [
+      [0.00, 34,  44,  78,  42],
+      [0.28, 86,  62,  130, 72],
+      [0.56, 178, 92,  88,  106],
+      [0.80, 234, 158, 72,  142],
+      [1.00, 254, 234, 168, 174],
+    ],
+  });
+
+  AtlasLayers.register({
+    id: "clean_grid",
+    fieldIndex: 4,
+    usOnly: true,
+    label: "Clean grid",
+    shortLabel: "Clean",
+    icon: "leaf",
+    unit: "%",
+    decimals: 0,
+    contourStep: 20.0,
+    tooltip: "Share of state electricity generation from non-fossil sources (EIA).",
+    // US states range: min=5.9, p2=10.3, p50=45.0, p98=89.4, max=99.6
+    domain: [10.0, 90.0],
+    legendTicks: [
+      { value: 10, label: "≤10%" },
+      { value: 30, label: "30%" },
+      { value: 50, label: "50%" },
+      { value: 70, label: "70%" },
+      { value: 90, label: "90%+" },
+    ],
+    // Quiet charcoal-slate -> deep teal -> vibrant emerald -> soft mint glow
+    stops: [
+      [0.00, 32,  36,  54,  34],
+      [0.28, 36,  86,  110, 68],
+      [0.55, 42,  150, 138, 102],
+      [0.80, 92,  206, 154, 138],
+      [1.00, 188, 246, 200, 172],
     ],
   });
 

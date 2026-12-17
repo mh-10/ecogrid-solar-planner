@@ -20,6 +20,7 @@ const BASEMAP_STYLE_URL = "https://tiles.openfreemap.org/styles/dark";
 
 let _map              = null;
 let _heatmap          = null;
+let _usEnergy         = null;
 let _timeline         = null;
 let _roofTool         = null;
 let _activeMarker     = null;
@@ -27,6 +28,8 @@ let _activePopup      = null;
 let _selectedLat      = null;
 let _selectedLon      = null;
 let _selectedName     = null;
+let _latestAnnualAc   = null;
+let _customRateCents  = null;
 let _tiltDeg          = 20;
 let _azimuthDeg       = 180;
 let _orientTimer      = null;
@@ -76,6 +79,7 @@ function mountStaticIcons() {
   setHtml("roof-cancel-icon", "close", 14);
   setHtml("roof-done-icon", "check", 14);
   setHtml("roof-delete-pt-icon", "trash", 14);
+  setHtml("savings-info-icon", "info", 12);
   setHtml("save-btn-icon", "save", 14);
   setHtml("more-chevron", "chevron-down", 14);
 }
@@ -217,10 +221,13 @@ async function initAtlas() {
   // Zoom controls on right side below Saved button, away from bottom-left Sun Dial
   _map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
 
+  _usEnergy = window.EcoUsEnergy ? new window.EcoUsEnergy() : null;
+
   _heatmap = new SolarHeatmapLayer({
     layerId: "irradiance",
     monthFloat: 5.0,
     showContours: true,
+    usEnergy: _usEnergy,
   });
 
   _map.on("load", () => {
@@ -231,6 +238,7 @@ async function initAtlas() {
       : undefined;
     _map.addLayer(_heatmap, beforeId);
     initTerminatorLayers(beforeId);
+    initUsStateLinesLayer();
     if (_roofTool) _roofTool.initOnMapLoad();
   });
 
@@ -272,6 +280,7 @@ async function initAtlas() {
   });
 
   loadHeatmapGrid();
+  loadUsEnergyData();
 
   _map.on("mousemove", onMapMouseMove);
   _map.getCanvas().addEventListener("mouseleave", () => {
@@ -286,6 +295,7 @@ async function initAtlas() {
   initClickPanelControls();
   initPanelTabs();
   initOrientationControls();
+  initSavingsControls();
 
   if (window.AtlasPlaceSearch) {
     new window.AtlasPlaceSearch({
@@ -551,6 +561,46 @@ async function loadHeatmapGrid() {
   }
 }
 
+function initUsStateLinesLayer() {
+  if (!_map || _map.getSource("ecogrid-us-states")) return;
+  const emptyGeo = { type: "FeatureCollection", features: [] };
+  const geoData = _usEnergy && _usEnergy.isReady() ? _usEnergy.getGeoJSON() : emptyGeo;
+
+  _map.addSource("ecogrid-us-states", {
+    type: "geojson",
+    data: geoData,
+  });
+
+  const activeLayer = window.AtlasLayers ? window.AtlasLayers.get(_heatmap.getLayerId()) : null;
+  const vis = activeLayer && activeLayer.usOnly ? "visible" : "none";
+
+  _map.addLayer({
+    id: "ecogrid-us-state-lines",
+    type: "line",
+    source: "ecogrid-us-states",
+    layout: { visibility: vis },
+    paint: {
+      "line-color": "rgba(244, 241, 234, 0.28)",
+      "line-width": 1,
+    },
+  });
+}
+
+async function loadUsEnergyData() {
+  if (!_usEnergy) return;
+  try {
+    await _usEnergy.load();
+    if (_heatmap) _heatmap.setUsEnergy(_usEnergy);
+    if (_map && _map.getSource("ecogrid-us-states") && _usEnergy.getGeoJSON()) {
+      _map.getSource("ecogrid-us-states").setData(_usEnergy.getGeoJSON());
+    }
+    refreshPlaceReadout();
+    refreshUsSavingsAndMix();
+  } catch (err) {
+    console.error("Failed to load US EIA energy data:", err);
+  }
+}
+
 /* ============================================================
    Vertical Lens Dock & Dynamic Legend
    ============================================================ */
@@ -613,6 +663,13 @@ function selectLayer(layerId) {
 
   updateLegend(layer.id);
   if (_heatmap) _heatmap.setLayer(layer.id);
+  if (_map && _map.getLayer("ecogrid-us-state-lines")) {
+    _map.setLayoutProperty(
+      "ecogrid-us-state-lines",
+      "visibility",
+      layer.usOnly ? "visible" : "none"
+    );
+  }
   _lastTipKey = "";
   refreshPlaceReadout();
 }
@@ -655,6 +712,14 @@ function buildPercentileCopy(layerId, pct) {
     return pct >= 50
       ? `Warmer than ${pct}% of places`
       : `Cooler than ${100 - pct}% of places`;
+  }
+  if (layerId === "price") {
+    return pct >= 50
+      ? `Higher rate than ${pct}% of US states`
+      : `Lower rate than ${100 - pct}% of US states`;
+  }
+  if (layerId === "clean_grid") {
+    return `Cleaner than ${pct}% of US states`;
   }
   return `Higher than ${pct}% of places`;
 }
@@ -710,13 +775,27 @@ function renderPlaceReadout(lat, lon, customName, isSelectedState) {
 
   const layer = window.AtlasLayers.get(_heatmap.getLayerId());
   const val = _heatmap.sampleFieldAt(lat, lon, layer.fieldIndex);
-  const pct = _heatmap.getPercentileRank(layer.fieldIndex, val);
+  const usState = layer.usOnly && _usEnergy && _usEnergy.isReady()
+    ? _usEnergy.lookupAt(lat, lon)
+    : null;
+  const pct =
+    layer.id === "clean_grid" && usState
+      ? usState.clean_percentile
+      : layer.id === "price" && usState
+      ? usState.price_percentile
+      : _heatmap.getPercentileRank(layer.fieldIndex, val);
 
-  const place =
+  const basePlace =
     customName ||
     (window.EcoGazetteer
       ? window.EcoGazetteer.resolvePlaceLabel(lat, lon)
       : "Open ocean");
+  const place =
+    layer.usOnly && usState && !basePlace.toLowerCase().includes(usState.name.toLowerCase())
+      ? basePlace === "United States" || basePlace === "North America"
+        ? usState.name
+        : `${basePlace} · ${usState.code}`
+      : basePlace;
   const coordsText = window.EcoGazetteer
     ? window.EcoGazetteer.formatCoords(lat, lon)
     : `${lat.toFixed(1)}° ${lon.toFixed(1)}°`;
@@ -730,16 +809,35 @@ function renderPlaceReadout(lat, lon, customName, isSelectedState) {
   const pctLblEl = document.getElementById("readout-pct-label");
   const expEl    = document.getElementById("readout-explanation");
 
+  const hasVal = val !== null && val !== undefined && !Number.isNaN(val);
   if (placeEl) placeEl.textContent = place;
   if (coordEl) coordEl.textContent = coordsText;
   if (valEl) {
-    valEl.textContent = val !== null && !Number.isNaN(val) ? val.toFixed(layer.decimals) : "—";
-    _lastReadoutVal = val;
+    valEl.textContent = hasVal ? val.toFixed(layer.decimals) : "—";
+    _lastReadoutVal = hasVal ? val : null;
   }
-  if (unitEl)   unitEl.textContent = layer.unit;
-  if (chipEl)   chipEl.textContent = `${_timeline.getMonthName()} · ${layer.label}`;
-  if (fillEl)   fillEl.style.width = `${Math.max(4, pct ?? 50)}%`;
-  if (pctLblEl) pctLblEl.textContent = buildPercentileCopy(layer.id, pct);
+  if (unitEl) unitEl.textContent = hasVal ? layer.unit : "";
+
+  if (chipEl) {
+    if (layer.usOnly) {
+      chipEl.textContent = usState
+        ? `${usState.name} · ${layer.label}`
+        : `US only · ${layer.label}`;
+    } else {
+      chipEl.textContent = `${_timeline.getMonthName()} · ${layer.label}`;
+    }
+  }
+
+  if (fillEl) {
+    fillEl.style.width = hasVal ? `${Math.max(4, pct ?? 50)}%` : "0%";
+  }
+  if (pctLblEl) {
+    if (layer.usOnly && !usState) {
+      pctLblEl.textContent = "No data outside the US";
+    } else {
+      pctLblEl.textContent = buildPercentileCopy(layer.id, pct);
+    }
+  }
 
   if (expEl) {
     if (isSelectedState) {
@@ -991,6 +1089,11 @@ async function selectPointOnMap(lat, lon, displayName, flyZoom = null) {
   _selectedLat = lat;
   _selectedLon = wrappedLng;
   _selectedName = displayName || "Selected location";
+  _customRateCents = null;
+  const customRateEl = document.getElementById("custom-rate-input");
+  const resetRateBtn = document.getElementById("btn-reset-rate");
+  if (customRateEl) customRateEl.value = "";
+  if (resetRateBtn) resetRateBtn.classList.add("hidden");
 
   _hoverActive = false;
   if (_roofTool) _roofTool.clearRoof();
@@ -1055,6 +1158,7 @@ async function fetchAndRenderEstimate(lat, lon, displayName, opts = {}) {
 
     const outputs = data.outputs;
     const activeMonth = _timeline ? Math.round(_timeline.monthFloat) % 12 : 5;
+    _latestAnnualAc = outputs.ac_annual;
 
     setPanelLoadingState("ready");
     placeMarker(lat, lon, outputs.ac_annual);
@@ -1062,6 +1166,7 @@ async function fetchAndRenderEstimate(lat, lon, displayName, opts = {}) {
     setAnnualBadge(outputs.ac_annual);
     updateSunScoreGauge(outputs.ac_annual, capacity, outputs.solrad_annual);
     updateMoreDetails(outputs);
+    refreshUsSavingsAndMix();
 
     if (saveBtn) saveBtn.disabled = false;
   } catch (err) {
@@ -1104,6 +1209,175 @@ function refreshClimateSnapshot() {
   if (irrEl) irrEl.textContent = window.AtlasLayers.get("irradiance").format(sample.irradiance);
   if (cldEl) cldEl.textContent = window.AtlasLayers.get("cloud").format(sample.cloud);
   if (tmpEl) tmpEl.textContent = window.AtlasLayers.get("temp").format(sample.temp);
+}
+
+/* ============================================================
+   US Estimated Savings & State Grid Mix (EIA Static Data)
+   ============================================================ */
+const GRID_MIX_SERIES = [
+  { key: "solar",   label: "Solar",   color: "#FFB84D" },
+  { key: "wind",    label: "Wind",    color: "#38BDF8" },
+  { key: "hydro",   label: "Hydro",   color: "#2DD4BF" },
+  { key: "nuclear", label: "Nuclear", color: "#A78BFA" },
+  { key: "gas",     label: "Gas",     color: "#94A3B8" },
+  { key: "coal",    label: "Coal",    color: "#57534E" },
+  { key: "other",   label: "Other",   color: "#64748B" },
+];
+
+function formatSavingsRange(straightDollars) {
+  if (!Number.isFinite(straightDollars) || straightDollars <= 0) return "$0 – $0";
+  const rawLow = straightDollars * 0.85;
+  const rawHigh = straightDollars * 1.0;
+
+  let low, high;
+  if (rawHigh >= 200) {
+    low = Math.max(10, Math.round(rawLow / 10) * 10);
+    high = Math.max(low + 10, Math.round(rawHigh / 10) * 10);
+  } else {
+    low = Math.max(1, Math.round(rawLow));
+    high = Math.max(low + 1, Math.round(rawHigh));
+  }
+  return `$${low.toLocaleString()} – $${high.toLocaleString()}`;
+}
+
+function initSavingsControls() {
+  const rateInput = document.getElementById("custom-rate-input");
+  const resetBtn  = document.getElementById("btn-reset-rate");
+  const infoWrap  = document.getElementById("savings-info-wrap");
+  const infoBtn   = document.getElementById("btn-savings-info");
+  const infoPop   = document.getElementById("savings-info-popover");
+
+  if (rateInput) {
+    rateInput.addEventListener("input", () => {
+      const raw = parseFloat(rateInput.value);
+      if (!Number.isNaN(raw) && raw > 0) {
+        _customRateCents = Math.min(200, raw);
+        if (resetBtn) resetBtn.classList.remove("hidden");
+      } else {
+        _customRateCents = null;
+        if (resetBtn) resetBtn.classList.add("hidden");
+      }
+      refreshUsSavingsAndMix();
+    });
+  }
+
+  if (resetBtn && rateInput) {
+    resetBtn.addEventListener("click", () => {
+      _customRateCents = null;
+      rateInput.value = "";
+      resetBtn.classList.add("hidden");
+      refreshUsSavingsAndMix();
+    });
+  }
+
+  if (infoWrap && infoBtn && infoPop) {
+    const setOpen = (open) => {
+      infoPop.classList.toggle("hidden", !open);
+      infoBtn.setAttribute("aria-expanded", open ? "true" : "false");
+    };
+    infoBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      setOpen(infoPop.classList.contains("hidden"));
+    });
+    document.addEventListener("click", (e) => {
+      if (!infoWrap.contains(e.target)) setOpen(false);
+    });
+    document.addEventListener(
+      "keydown",
+      (e) => {
+        if (e.key === "Escape" && !infoPop.classList.contains("hidden")) {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          setOpen(false);
+        }
+      },
+      { capture: true }
+    );
+  }
+}
+
+function refreshUsSavingsAndMix() {
+  const usBody    = document.getElementById("savings-us-body");
+  const nonUsNote = document.getElementById("savings-non-us");
+  if (!usBody || !nonUsNote) return;
+
+  if (_selectedLat === null || _selectedLon === null) return;
+
+  if (!_usEnergy || !_usEnergy.isReady()) {
+    usBody.classList.remove("hidden");
+    nonUsNote.classList.add("hidden");
+    const valEl = document.getElementById("savings-range-val");
+    if (valEl) valEl.textContent = "—";
+    return;
+  }
+
+  const usState = _usEnergy.lookupAt(_selectedLat, _selectedLon);
+  if (!usState) {
+    usBody.classList.add("hidden");
+    nonUsNote.classList.remove("hidden");
+    return;
+  }
+
+  usBody.classList.remove("hidden");
+  nonUsNote.classList.add("hidden");
+
+  const avgLbl     = document.getElementById("state-avg-rate-label");
+  const rateInput  = document.getElementById("custom-rate-input");
+  const rangeEl    = document.getElementById("savings-range-val");
+  const assumeEl   = document.getElementById("savings-assumption");
+  const popMetaEl  = document.getElementById("savings-pop-period");
+  const mixTitleEl = document.getElementById("grid-mix-state-label");
+  const cleanRankEl = document.getElementById("grid-clean-rank");
+  const barEl      = document.getElementById("grid-mix-bar");
+  const legendEl   = document.getElementById("grid-mix-legend");
+
+  const stateRate = usState.price_cents || 0;
+  const activeRate = _customRateCents && _customRateCents > 0 ? _customRateCents : stateRate;
+
+  if (avgLbl) avgLbl.textContent = `(${usState.code} avg ${stateRate.toFixed(1)}¢)`;
+  if (rateInput) rateInput.placeholder = stateRate.toFixed(1);
+  if (popMetaEl) {
+    popMetaEl.textContent = `Source: U.S. EIA residential rates & generation mix (${usState.period}).`;
+  }
+
+  if (rangeEl) {
+    const straightDollars = ((_latestAnnualAc || 0) * activeRate) / 100;
+    rangeEl.textContent = formatSavingsRange(straightDollars);
+  }
+  if (assumeEl) {
+    const rateNote = _customRateCents
+      ? `${activeRate.toFixed(1)}¢/kWh (your rate)`
+      : `${activeRate.toFixed(1)}¢/kWh (${usState.name} EIA avg)`;
+    assumeEl.textContent = `85%–100% of annual output × ${rateNote}. Assumes partial grid offset.`;
+  }
+
+  if (mixTitleEl) {
+    mixTitleEl.textContent = `${usState.name} grid mix (${usState.clean_pct.toFixed(0)}% non-fossil)`;
+  }
+  if (cleanRankEl) {
+    cleanRankEl.textContent = `Cleaner than ${usState.clean_percentile}% of states`;
+  }
+
+  const mix = usState.mix || {};
+  if (barEl) {
+    barEl.innerHTML = GRID_MIX_SERIES
+      .filter((s) => (mix[s.key] || 0) > 0)
+      .map(
+        (s) =>
+          `<div class="grid-mix-seg" style="width:${mix[s.key]}%;background:${s.color}" title="${s.label}: ${mix[s.key]}%"></div>`
+      )
+      .join("");
+  }
+
+  if (legendEl) {
+    legendEl.innerHTML = GRID_MIX_SERIES
+      .filter((s) => (mix[s.key] || 0) >= 0.5)
+      .map(
+        (s) =>
+          `<span class="mix-legend-item"><span class="mix-dot" style="background:${s.color}"></span>${s.label} ${mix[s.key].toFixed(0)}%</span>`
+      )
+      .join("");
+  }
 }
 
 /* ============================================================

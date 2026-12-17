@@ -63,6 +63,7 @@
     uniform sampler2D u_texB;
     uniform sampler2D u_activeLut;
     uniform sampler2D u_prevLut;
+    uniform sampler2D u_usTex;
 
     uniform float u_monthBlend;
     uniform float u_layerBlend;
@@ -74,6 +75,7 @@
     uniform float u_showContours;
     uniform float u_contourStep;
     uniform vec2  u_texelSize;
+    uniform float u_usReady;
 
     float pickField(vec4 sampleVec, int fieldIdx) {
       float raw = (fieldIdx == 0) ? sampleVec.r : (fieldIdx == 1 ? sampleVec.g : sampleVec.b);
@@ -105,9 +107,32 @@
       return texture(lut, vec2(t, 0.5));
     }
 
+    vec4 evalUsStateColor(float lonDeg, float latDeg, int fieldIdx, vec2 domain, sampler2D lut) {
+      if (u_usReady < 0.5) return vec4(0.0);
+      float usU = (lonDeg + 180.0) / 116.0;
+      float usV = (72.0 - latDeg) / 55.0;
+      if (usU < 0.0 || usU > 1.0 || usV < 0.0 || usV > 1.0) return vec4(0.0);
+      vec4 sUs = texture(u_usTex, vec2(usU, usV));
+      if (sUs.b < 0.5) return vec4(0.0);
+      float val = (fieldIdx == 3) ? sUs.r : sUs.g;
+      if (u_isFloatTex < 0.5) {
+        val = (fieldIdx == 3) ? (sUs.r * 60.0) : (sUs.g * 100.0);
+      }
+      return evalColor(val, domain, lut);
+    }
+
+    vec4 evalAnyLayer(float lonDeg, float latDeg, vec4 sA, vec4 sB, int fieldIdx, vec2 domain, sampler2D lut) {
+      if (fieldIdx >= 3) {
+        return evalUsStateColor(lonDeg, latDeg, fieldIdx, domain, lut);
+      }
+      float val = evalScalar(sA, sB, fieldIdx);
+      return evalColor(val, domain, lut);
+    }
+
     void main() {
       float mercT = 3.14159265359 * (1.0 - 2.0 * v_merc.y);
       float latDeg = degrees(atan(sinh(mercT)));
+      float lonDeg = fract(v_merc.x) * 360.0 - 180.0;
 
       float v = (85.0 - latDeg) / 170.0;
       if (v < 0.0 || v > 1.0) discard;
@@ -116,17 +141,16 @@
       vec4 sA = sampleSoft(u_texA, uv);
       vec4 sB = sampleSoft(u_texB, uv);
 
-      float valActive = evalScalar(sA, sB, u_activeField);
-      vec4 col = evalColor(valActive, u_activeDomain, u_activeLut);
+      vec4 col = evalAnyLayer(lonDeg, latDeg, sA, sB, u_activeField, u_activeDomain, u_activeLut);
 
       if (u_layerBlend < 0.999) {
-        float valPrev = evalScalar(sA, sB, u_prevField);
-        vec4 colPrev = evalColor(valPrev, u_prevDomain, u_prevLut);
+        vec4 colPrev = evalAnyLayer(lonDeg, latDeg, sA, sB, u_prevField, u_prevDomain, u_prevLut);
         col = mix(colPrev, col, u_layerBlend);
       }
 
-      // Subtle anti-aliased isoline contours
-      if (u_showContours > 0.5 && u_contourStep > 0.001) {
+      // Subtle anti-aliased isoline contours on continuous global layers
+      if (u_activeField < 3 && u_showContours > 0.5 && u_contourStep > 0.001) {
+        float valActive = evalScalar(sA, sB, u_activeField);
         float scaled = valActive / u_contourStep;
         float distToLine = abs(fract(scaled - 0.5) - 0.5) / max(1e-5, fwidth(scaled));
         float lineMask = 1.0 - smoothstep(0.0, 1.25, distToLine);
@@ -135,6 +159,7 @@
         col.a = max(col.a, contourAlpha * 0.75);
       }
 
+      if (col.a < 0.002) discard;
       fragColor = vec4(col.rgb * col.a, col.a);
     }
   `;
@@ -159,6 +184,7 @@
     uniform sampler2D u_texB;
     uniform sampler2D u_activeLut;
     uniform sampler2D u_prevLut;
+    uniform sampler2D u_usTex;
 
     uniform float u_monthBlend;
     uniform float u_layerBlend;
@@ -170,6 +196,7 @@
     uniform float u_showContours;
     uniform float u_contourStep;
     uniform vec2  u_texelSize;
+    uniform float u_usReady;
 
     float pickField(vec4 sampleVec, int fieldIdx) {
       float raw = (fieldIdx == 0) ? sampleVec.r : (fieldIdx == 1 ? sampleVec.g : sampleVec.b);
@@ -181,7 +208,21 @@
       return raw;
     }
 
-    vec4 evalLayer(vec4 sA, vec4 sB, int fieldIdx, vec2 domain, sampler2D lut) {
+    vec4 evalLayer(float lonDeg, float latDeg, vec4 sA, vec4 sB, int fieldIdx, vec2 domain, sampler2D lut) {
+      if (fieldIdx >= 3) {
+        if (u_usReady < 0.5) return vec4(0.0);
+        float usU = (lonDeg + 180.0) / 116.0;
+        float usV = (72.0 - latDeg) / 55.0;
+        if (usU < 0.0 || usU > 1.0 || usV < 0.0 || usV > 1.0) return vec4(0.0);
+        vec4 sUs = texture2D(u_usTex, vec2(usU, usV));
+        if (sUs.b < 0.5) return vec4(0.0);
+        float val = (fieldIdx == 3) ? sUs.r : sUs.g;
+        if (u_isFloatTex < 0.5) {
+          val = (fieldIdx == 3) ? (sUs.r * 60.0) : (sUs.g * 100.0);
+        }
+        float tUs = clamp((val - domain.x) / max(0.0001, domain.y - domain.x), 0.0, 1.0);
+        return texture2D(lut, vec2(tUs, 0.5));
+      }
       float vA = pickField(sA, fieldIdx);
       float vB = pickField(sB, fieldIdx);
       float val = mix(vA, vB, u_monthBlend);
@@ -193,6 +234,7 @@
       float mercT = 3.14159265359 * (1.0 - 2.0 * v_merc.y);
       float sinhT = 0.5 * (exp(mercT) - exp(-mercT));
       float latDeg = atan(sinhT) * 57.295779513;
+      float lonDeg = fract(v_merc.x) * 360.0 - 180.0;
 
       float v = (85.0 - latDeg) / 170.0;
       if (v < 0.0 || v > 1.0) discard;
@@ -210,12 +252,13 @@
               + texture2D(u_texB, uv + vec2(0.0, d.y)) * 0.14
               + texture2D(u_texB, uv - vec2(0.0, d.y)) * 0.14;
 
-      vec4 col = evalLayer(sA, sB, u_activeField, u_activeDomain, u_activeLut);
+      vec4 col = evalLayer(lonDeg, latDeg, sA, sB, u_activeField, u_activeDomain, u_activeLut);
       if (u_layerBlend < 0.999) {
-        vec4 colPrev = evalLayer(sA, sB, u_prevField, u_prevDomain, u_prevLut);
+        vec4 colPrev = evalLayer(lonDeg, latDeg, sA, sB, u_prevField, u_prevDomain, u_prevLut);
         col = mix(colPrev, col, u_layerBlend);
       }
 
+      if (col.a < 0.002) discard;
       gl_FragColor = vec4(col.rgb * col.a, col.a);
     }
   `;
@@ -268,6 +311,10 @@
       this._idleHandle = null;
       this._preloadQueue = [];
       this._onStatusChange = options.onStatusChange || null;
+      this._usEnergy = options.usEnergy || null;
+      this._usTex = null;
+      this._usDummyTex = null;
+      this._usTexReady = false;
     }
 
     /* ------------------------------------------------------------------
@@ -312,6 +359,8 @@
         showContours: gl.getUniformLocation(prog, "u_showContours"),
         contourStep:  gl.getUniformLocation(prog, "u_contourStep"),
         texelSize:    gl.getUniformLocation(prog, "u_texelSize"),
+        usTex:        gl.getUniformLocation(prog, "u_usTex"),
+        usReady:      gl.getUniformLocation(prog, "u_usReady"),
       };
 
       // World-spanning quad covering 3 horizontal worlds (-540..+540 lon) x (-85..+85 lat)
@@ -330,6 +379,17 @@
       // Build LUT textures for all registered layers
       this._uploadAllLayerLuts();
 
+      // 1x1 transparent fallback texture for US unit until us-energy loads
+      const dummy = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, dummy);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 0]));
+      this._usDummyTex = dummy;
+      if (this._usEnergy && this._usEnergy.isReady()) {
+        this.uploadUsTexture();
+      }
+
       // If data already arrived before WebGL context init, build current month now
       if (this._ready) {
         this._ensureMonthReady(Math.floor(this._monthFloat) % 12);
@@ -344,10 +404,15 @@
       }
       this._monthTex.forEach((t) => t && gl.deleteTexture(t));
       this._lutTex.forEach((t) => t && gl.deleteTexture(t));
+      if (this._usTex) gl.deleteTexture(this._usTex);
+      if (this._usDummyTex) gl.deleteTexture(this._usDummyTex);
       if (this._vbo) gl.deleteBuffer(this._vbo);
       if (this._program) gl.deleteProgram(this._program);
       this._monthTex.fill(null);
       this._lutTex.clear();
+      this._usTex = null;
+      this._usDummyTex = null;
+      this._usTexReady = false;
     }
 
     render(gl, matrix) {
@@ -402,6 +467,7 @@
       gl.uniform1f(this._uLoc.showContours, this._showContours ? 1.0 : 0.0);
       gl.uniform1f(this._uLoc.contourStep, activeLayer.contourStep || 1.0);
       gl.uniform2f(this._uLoc.texelSize, 1.0 / TEX_W, 1.0 / TEX_H);
+      gl.uniform1f(this._uLoc.usReady, this._usTexReady ? 1.0 : 0.0);
 
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, texA);
@@ -418,6 +484,10 @@
       gl.activeTexture(gl.TEXTURE3);
       gl.bindTexture(gl.TEXTURE_2D, prevLut);
       gl.uniform1i(this._uLoc.prevLut, 3);
+
+      gl.activeTexture(gl.TEXTURE4);
+      gl.bindTexture(gl.TEXTURE_2D, this._usTexReady && this._usTex ? this._usTex : this._usDummyTex);
+      gl.uniform1i(this._uLoc.usTex, 4);
 
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 
@@ -482,7 +552,16 @@
      * Fast O(log N) percentile rank (0..100) for `value` in the given field & month.
      */
     getPercentileRank(fieldIndex, value, monthFloat = this._monthFloat) {
-      if (!this._sortedMonthly || value === null || value === undefined) return null;
+      if (value === null || value === undefined || Number.isNaN(value)) return null;
+      if (fieldIndex >= 3) {
+        if (!this._usEnergy || !this._usEnergy.isReady()) return null;
+        const states = Object.values(this._usEnergy.getSummary().states || {});
+        if (states.length === 0) return null;
+        const key = fieldIndex === 3 ? "price_cents" : "clean_pct";
+        const below = states.filter((s) => s[key] < value).length;
+        return Math.round((below / Math.max(1, states.length - 1)) * 100);
+      }
+      if (!this._sortedMonthly) return null;
       const mIdx = Math.round(monthFloat) % 12;
       const sorted = this._sortedMonthly[fieldIndex][mIdx];
       let lo = 0;
@@ -791,7 +870,44 @@
       this._blendRaf = requestAnimationFrame(step);
     }
 
+    setUsEnergy(usEnergy) {
+      this._usEnergy = usEnergy;
+      if (this._gl && usEnergy && usEnergy.isReady()) {
+        this.uploadUsTexture();
+        if (this._map) this._map.triggerRepaint();
+      }
+    }
+
+    uploadUsTexture() {
+      if (!this._gl || !this._usEnergy || !this._usEnergy.isReady()) return;
+      const gl = this._gl;
+      const texW = 2048;
+      const texH = 1024;
+      const pixels = this._usEnergy.rasterizeTexture(texW, texH, this._useFloatTex);
+      if (!pixels) return;
+
+      if (!this._usTex) this._usTex = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, this._usTex);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+
+      if (this._useFloatTex) {
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, texW, texH, 0, gl.RGBA, gl.FLOAT, pixels);
+      } else {
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, texW, texH, 0, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+      }
+      this._usTexReady = true;
+    }
+
     sampleFieldAt(lat, lon, fieldIndex, monthFloat = this._monthFloat) {
+      if (fieldIndex >= 3) {
+        if (!this._usEnergy || !this._usEnergy.isReady()) return null;
+        const st = this._usEnergy.lookupAt(lat, lon);
+        if (!st) return null;
+        return fieldIndex === 3 ? st.price_cents : st.clean_pct;
+      }
       if (!this._ready) return null;
       const meta = this._gridMeta;
       const step = meta.resolution_deg;
