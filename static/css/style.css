@@ -2875,9 +2875,13 @@ body.roof-mode .lens-dock {
   .place-readout {
     top: calc(var(--safe-edge) + env(safe-area-inset-top) + 108px);
     left: calc(var(--safe-edge) + env(safe-area-inset-left));
-    right: calc(var(--safe-edge) + env(safe-area-inset-right) + 60px);
+    right: calc(var(--safe-edge) + env(safe-area-inset-right) + 56px);
     width: auto;
-    padding: var(--space-3);
+    padding: 10px 12px;
+    gap: 5px;
+  }
+  body.card-open .readout-explanation {
+    display: none;
   }
 
   .readout-value {
@@ -2902,22 +2906,22 @@ body.roof-mode .lens-dock {
   }
   body.card-open .right-dock-rail,
   body.compare-open .right-dock-rail {
-    bottom: calc(30vh + 86px);
+    bottom: calc(30vh + 78px);
   }
 
   .lens-dock {
-    padding: var(--space-1);
-    gap: var(--space-1);
+    padding: 4px;
+    gap: 3px;
   }
 
   .lens-list,
   .lens-utilities {
-    gap: var(--space-1);
+    gap: 3px;
   }
 
   .lens-circle {
-    width: 38px;
-    height: 38px;
+    width: 34px;
+    height: 34px;
   }
 
   .sun-dial {

@@ -42,6 +42,20 @@
     ];
   }
 
+  // Strictly non-negative C² cubic B-spline weights for step-like fields (Snow),
+  // preventing Catmull-Rom overshoot / blocky coastal halos.
+  function bsplineWeights(t) {
+    const omt = 1.0 - t;
+    const t2 = t * t;
+    const t3 = t2 * t;
+    return [
+      (omt * omt * omt) / 6.0,
+      (3.0 * t3 - 6.0 * t2 + 4.0) / 6.0,
+      (-3.0 * t3 + 3.0 * t2 + 3.0 * t + 1.0) / 6.0,
+      t3 / 6.0,
+    ];
+  }
+
   // GLSL ES 3.00 (WebGL2 — native fwidth() isolines + hardware RGBA16F filtering)
   const VERT_SRC_300 = `#version 300 es
     in vec2 a_pos;
@@ -155,12 +169,14 @@
       // Subtle anti-aliased isoline contours on continuous global layers
       if (u_activeField != 3 && u_activeField != 4 && u_showContours > 0.5 && u_contourStep > 0.001) {
         float valActive = evalScalar(sA, sB, u_activeField);
-        float scaled = valActive / u_contourStep;
-        float distToLine = abs(fract(scaled - 0.5) - 0.5) / max(1e-5, fwidth(scaled));
-        float lineMask = 1.0 - smoothstep(0.0, 1.25, distToLine);
-        float contourAlpha = lineMask * 0.18 * u_layerBlend;
-        col.rgb = mix(col.rgb, vec3(0.95, 0.96, 1.0), contourAlpha);
-        col.a = max(col.a, contourAlpha * 0.75);
+        if (u_activeField != 5 || valActive >= 1.0) {
+          float scaled = valActive / u_contourStep;
+          float distToLine = abs(fract(scaled - 0.5) - 0.5) / max(1e-5, fwidth(scaled));
+          float lineMask = 1.0 - smoothstep(0.0, 1.25, distToLine);
+          float contourAlpha = lineMask * 0.18 * u_layerBlend;
+          col.rgb = mix(col.rgb, vec3(0.95, 0.96, 1.0), contourAlpha);
+          col.a = max(col.a, contourAlpha * 0.75);
+        }
       }
 
       if (col.a < 0.002) discard;
@@ -613,6 +629,7 @@
 
       const cIdx = new Int16Array(TEX_W * 4);
       const cWt  = new Float32Array(TEX_W * 4);
+      const cWtSmooth = new Float32Array(TEX_W * 4);
       for (let x = 0; x < TEX_W; x++) {
         const lon = TEX_LON_MIN + ((x + 0.5) / TEX_W) * (TEX_LON_MAX - TEX_LON_MIN);
         let fx = (lon - lonMin) / step;
@@ -620,6 +637,7 @@
         const c0 = ((Math.floor(fx) % cols) + cols) % cols;
         const tx = fx - Math.floor(fx);
         const w = catmullRomWeights(tx);
+        const ws = bsplineWeights(tx);
 
         const base = x * 4;
         cIdx[base]     = (c0 - 1 + cols) % cols;
@@ -630,10 +648,15 @@
         cWt[base + 1] = w[1];
         cWt[base + 2] = w[2];
         cWt[base + 3] = w[3];
+        cWtSmooth[base]     = ws[0];
+        cWtSmooth[base + 1] = ws[1];
+        cWtSmooth[base + 2] = ws[2];
+        cWtSmooth[base + 3] = ws[3];
       }
 
       const rIdx = new Int16Array(TEX_H * 4);
       const rWt  = new Float32Array(TEX_H * 4);
+      const rWtSmooth = new Float32Array(TEX_H * 4);
       for (let y = 0; y < TEX_H; y++) {
         // Row 0 = +85 deg, Row TEX_H-1 = -85 deg
         const lat = TEX_LAT_MAX - ((y + 0.5) / TEX_H) * (TEX_LAT_MAX - TEX_LAT_MIN);
@@ -641,6 +664,7 @@
         const r0 = Math.floor(fy);
         const ty = fy - r0;
         const w = catmullRomWeights(ty);
+        const ws = bsplineWeights(ty);
 
         const base = y * 4;
         rIdx[base]     = Math.max(0, r0 - 1);
@@ -651,16 +675,20 @@
         rWt[base + 1] = w[1];
         rWt[base + 2] = w[2];
         rWt[base + 3] = w[3];
+        rWtSmooth[base]     = ws[0];
+        rWtSmooth[base + 1] = ws[1];
+        rWtSmooth[base + 2] = ws[2];
+        rWtSmooth[base + 3] = ws[3];
       }
 
-      return { cIdx, cWt, rIdx, rWt };
+      return { cIdx, cWt, rIdx, rWt, cWtSmooth, rWtSmooth };
     }
 
     _buildMonthTexture(monthIdx) {
       if (!this._ready || !this._gl || this._monthTex[monthIdx]) return;
       const gl = this._gl;
       const cols = this._gridMeta.cols;
-      const { cIdx, cWt, rIdx, rWt } = this._bicubic;
+      const { cIdx, cWt, rIdx, rWt, cWtSmooth, rWtSmooth } = this._bicubic;
 
       const fIrr = this._fields[0][monthIdx];
       const fCld = this._fields[1][monthIdx];
@@ -688,6 +716,10 @@
         const wy1 = rWt[rb + 1];
         const wy2 = rWt[rb + 2];
         const wy3 = rWt[rb + 3];
+        const wys0 = rWtSmooth[rb];
+        const wys1 = rWtSmooth[rb + 1];
+        const wys2 = rWtSmooth[rb + 2];
+        const wys3 = rWtSmooth[rb + 3];
 
         for (let x = 0; x < TEX_W; x++) {
           const cb = x * 4;
@@ -699,6 +731,10 @@
           const wx1 = cWt[cb + 1];
           const wx2 = cWt[cb + 2];
           const wx3 = cWt[cb + 3];
+          const wxs0 = cWtSmooth[cb];
+          const wxs1 = cWtSmooth[cb + 1];
+          const wxs2 = cWtSmooth[cb + 2];
+          const wxs3 = cWtSmooth[cb + 3];
 
           // Horizontal Catmull-Rom passes per row, then vertical blend
           const irr =
@@ -720,10 +756,10 @@
             wy3 * (wx0 * fTmp[r3 + c0] + wx1 * fTmp[r3 + c1] + wx2 * fTmp[r3 + c2] + wx3 * fTmp[r3 + c3]);
 
           const sno = fSno
-            ? wy0 * (wx0 * fSno[r0 + c0] + wx1 * fSno[r0 + c1] + wx2 * fSno[r0 + c2] + wx3 * fSno[r0 + c3]) +
-              wy1 * (wx0 * fSno[r1 + c0] + wx1 * fSno[r1 + c1] + wx2 * fSno[r1 + c2] + wx3 * fSno[r1 + c3]) +
-              wy2 * (wx0 * fSno[r2 + c0] + wx1 * fSno[r2 + c1] + wx2 * fSno[r2 + c2] + wx3 * fSno[r2 + c3]) +
-              wy3 * (wx0 * fSno[r3 + c0] + wx1 * fSno[r3 + c1] + wx2 * fSno[r3 + c2] + wx3 * fSno[r3 + c3])
+            ? wys0 * (wxs0 * fSno[r0 + c0] + wxs1 * fSno[r0 + c1] + wxs2 * fSno[r0 + c2] + wxs3 * fSno[r0 + c3]) +
+              wys1 * (wxs0 * fSno[r1 + c0] + wxs1 * fSno[r1 + c1] + wxs2 * fSno[r1 + c2] + wxs3 * fSno[r1 + c3]) +
+              wys2 * (wxs0 * fSno[r2 + c0] + wxs1 * fSno[r2 + c1] + wxs2 * fSno[r2 + c2] + wxs3 * fSno[r2 + c3]) +
+              wys3 * (wxs0 * fSno[r3 + c0] + wxs1 * fSno[r3 + c1] + wxs2 * fSno[r3 + c2] + wxs3 * fSno[r3 + c3])
             : 0.0;
 
           const irrClamped = irr < 0 ? 0 : irr;
