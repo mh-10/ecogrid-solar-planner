@@ -1014,5 +1014,13 @@
   <script src="/static/js/suntab.js"></script>
   <script src="/static/js/map.js?v=9"></script>
 
+  {% if cf_analytics_token %}
+  <!-- ── Cloudflare Web Analytics (enabled via CF_ANALYTICS_TOKEN env var) ── -->
+  <script
+    defer
+    src="https://static.cloudflareinsights.com/beacon.min.js"
+    data-cf-beacon='{{ {"token": cf_analytics_token} | tojson }}'
+  ></script>
+  {% endif %}
 </body>
 </html>

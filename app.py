@@ -37,8 +37,9 @@ def create_app() -> Flask:
     CORS(app)  # Allow same-origin JS fetch during local dev
 
     # Store runtime config so blueprints can read it via current_app.config
-    app.config["DB_PATH"]      = DB_PATH
-    app.config["NREL_API_KEY"] = os.environ.get("NREL_API_KEY", "")
+    app.config["DB_PATH"]            = DB_PATH
+    app.config["NREL_API_KEY"]       = os.environ.get("NREL_API_KEY", "")
+    app.config["CF_ANALYTICS_TOKEN"] = os.environ.get("CF_ANALYTICS_TOKEN", "").strip()
 
     nrel_key = app.config["NREL_API_KEY"]
     if nrel_key:
@@ -65,13 +66,23 @@ def create_app() -> Flask:
         return send_from_directory(data_dir, filename, max_age=86400)
 
     # ------------------------------------------------------------------
+    # Lightweight keep-alive / health endpoint (zero external API quota)
+    # ------------------------------------------------------------------
+    @app.route("/healthz", methods=["GET", "HEAD"])
+    def healthz():
+        return {"ok": True}, 200
+
+    # ------------------------------------------------------------------
     # SPA catch-all — every non-API route serves index.html so the
     # front-end router can handle its own paths if extended later.
     # ------------------------------------------------------------------
     @app.route("/", defaults={"_path": ""})
     @app.route("/<path:_path>")
     def serve_spa(_path: str):
-        return render_template("index.html")
+        return render_template(
+            "index.html",
+            cf_analytics_token=app.config.get("CF_ANALYTICS_TOKEN", ""),
+        )
 
     return app
 
