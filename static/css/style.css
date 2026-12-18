@@ -1441,7 +1441,7 @@ body.compare-open .click-panel {
   transition: transform var(--motion-base) var(--ease-out), opacity var(--motion-base) var(--ease-out);
 }
 
-body.card-open .click-panel {
+body.card-open:not(.compare-open) .click-panel {
   transform: translateY(0);
   opacity: 1;
   pointer-events: auto;
