@@ -1017,7 +1017,7 @@
   {% if cf_analytics_token %}
   <!-- ── Cloudflare Web Analytics (enabled via CF_ANALYTICS_TOKEN env var) ── -->
   <script
-    defer
+    type="module"
     src="https://static.cloudflareinsights.com/beacon.min.js"
     data-cf-beacon='{{ {"token": cf_analytics_token} | tojson }}'
   ></script>
