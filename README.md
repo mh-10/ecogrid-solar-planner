@@ -61,12 +61,12 @@ Explore global sunshine, cloud cover, temperature, snow depth, and US electricit
 <table>
   <tr>
     <td width="50%" align="center" valign="top">
-      <img src="docs/screenshots/panel.png" alt="Phoenix site estimate card" width="310" />
+      <img src="docs/screenshots/panel.png" alt="Phoenix site estimate card" width="240" />
       <br />
       <sub><strong>Site Estimate Card</strong> — Phoenix, AZ (<code>7,147 kWh/year</code>, Sun Score <code>90</code>, roof drawing, US savings &amp; grid mix, CO₂ avoided, orientation, and 12-month chart).</sub>
     </td>
     <td width="50%" align="center" valign="top">
-      <img src="docs/screenshots/mobile.png" alt="Expanded mobile bottom sheet view at 390px" width="300" />
+      <img src="docs/screenshots/mobile.png" alt="Expanded mobile bottom sheet view at 390px" width="235" />
       <br />
       <sub><strong>Mobile Bottom Sheet (390px)</strong> — Expandable site sheet keeping the map pin and controls accessible.</sub>
     </td>
@@ -77,7 +77,7 @@ Explore global sunshine, cloud cover, temperature, snow depth, and US electricit
 ### Compare Places
 
 <div align="center">
-  <img src="docs/screenshots/compare.png" alt="Phoenix vs Denver side-by-side solar comparison card" width="540" />
+  <img src="docs/screenshots/compare.png" alt="Phoenix vs Denver side-by-side solar comparison card" width="420" />
   <br />
   <sub><strong>Compare Places</strong> — Phoenix vs. Denver per-kW monthly bars, annual totals, best/worst months, and CSV export.</sub>
 </div>
