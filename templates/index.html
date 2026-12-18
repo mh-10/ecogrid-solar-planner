@@ -22,7 +22,7 @@
   />
 
   <!-- ── App Styles ──────────────────────────────────────────────────── -->
-  <link rel="stylesheet" href="/static/css/style.css?v=8" />
+  <link rel="stylesheet" href="/static/css/style.css?v=9" />
 </head>
 <body>
 
@@ -200,6 +200,17 @@
           <div id="saved-locations" class="saved-list">
             <p class="empty-state">Loading...</p>
           </div>
+          <div class="saved-popover-footer">
+            <button type="button" class="btn-link-sm saved-io-btn" id="btn-export-saved" title="Export saved locations as JSON">
+              <span id="export-saved-icon" aria-hidden="true"></span>
+              <span>Export</span>
+            </button>
+            <button type="button" class="btn-link-sm saved-io-btn" id="btn-import-saved" title="Import saved locations from JSON">
+              <span id="import-saved-icon" aria-hidden="true"></span>
+              <span>Import</span>
+            </button>
+            <input type="file" id="saved-import-file" accept=".json,application/json" class="sr-only" />
+          </div>
         </div>
       </div>
     </div>
@@ -244,6 +255,17 @@
             title="Copy shareable link"
           >
             <span class="lens-circle" id="icon-copy-dock"></span>
+          </button>
+
+          <button
+            type="button"
+            class="lens-btn lens-utility"
+            id="btn-toggle-units"
+            aria-pressed="false"
+            aria-label="Toggle metric and US units"
+            title="Units: Metric (°C, cm, m²) — switch to US (°F, in, ft²)"
+          >
+            <span class="lens-circle unit-lens-circle" id="unit-toggle-glyph">°C</span>
           </button>
         </div>
       </nav>
@@ -668,10 +690,72 @@
                   <div class="grid-mix-bar" id="grid-mix-bar" role="img" aria-label="State electricity generation mix"></div>
                   <div class="grid-mix-legend" id="grid-mix-legend"></div>
                 </div>
+
+                <!-- Optional Payback & 25-Year Outlook (US / Rate-based) -->
+                <details class="payback-details" id="payback-details">
+                  <summary class="payback-summary">
+                    <span>Payback &amp; 25-yr outlook</span>
+                    <strong class="payback-summary-chip" id="payback-summary-chip">—</strong>
+                  </summary>
+                  <div class="payback-body">
+                    <div class="payback-inputs-row">
+                      <div class="payback-input-lbl">
+                        <label for="install-cost-input">Install cost</label>
+                        <div class="rate-input-group">
+                          <input
+                            type="number"
+                            id="install-cost-input"
+                            class="rate-input"
+                            min="1.0"
+                            max="8.0"
+                            step="0.05"
+                            value="2.85"
+                            aria-label="Estimated installed solar cost in dollars per watt"
+                          />
+                          <span class="unit-tag">$/W</span>
+                        </div>
+                      </div>
+
+                      <label class="payback-check-lbl">
+                        <input type="checkbox" id="tax-credit-toggle" checked />
+                        <span>30% tax credit</span>
+                      </label>
+                    </div>
+
+                    <div class="payback-stats-grid">
+                      <div class="payback-stat">
+                        <span>Est. payback</span>
+                        <strong id="payback-years-val">—</strong>
+                      </div>
+                      <div class="payback-stat">
+                        <span>25-yr net savings</span>
+                        <strong id="payback-25yr-val">—</strong>
+                      </div>
+                    </div>
+                    <p class="payback-assumptions" id="payback-assumptions">
+                      After <span id="payback-net-cost-val">—</span> net cost · Assumes 0.5%/yr wear &amp; 2.5%/yr rate rise.
+                    </p>
+                  </div>
+                </details>
               </div>
 
               <div class="savings-non-us hidden" id="savings-non-us">
                 Savings and grid mix estimates are US only for now.
+              </div>
+            </section>
+
+            <!-- Global Carbon Impact (CO₂ Avoided) -->
+            <section class="co2-impact-card hidden" id="co2-impact-card" aria-label="Estimated carbon avoided">
+              <div class="co2-top-row">
+                <div class="co2-label-wrap">
+                  <span id="co2-leaf-icon" aria-hidden="true"></span>
+                  <span class="co2-title">Estimated CO₂ avoided</span>
+                </div>
+                <strong class="co2-value" id="co2-annual-val">—</strong>
+              </div>
+              <div class="co2-sub-row">
+                <span id="co2-equiv-val">—</span>
+                <span class="co2-source" id="co2-source-note">—</span>
               </div>
             </section>
 
@@ -728,7 +812,19 @@
             <div class="panel-chart-block" id="chart-area">
               <div class="chart-heading-row">
                 <h3>Monthly production</h3>
-                <span class="chart-peak-tag" id="chart-location-label">—</span>
+                <div class="chart-heading-actions">
+                  <span class="chart-peak-tag" id="chart-location-label">—</span>
+                  <button
+                    type="button"
+                    class="pill-btn-xs hidden"
+                    id="btn-export-site-csv"
+                    aria-label="Export monthly production CSV"
+                    title="Download 12-month CSV"
+                  >
+                    <span id="export-site-icon" aria-hidden="true"></span>
+                    <span>CSV</span>
+                  </button>
+                </div>
               </div>
               <div id="chart-placeholder">
                 Click anywhere on Earth to see the 12-month output curve
@@ -842,6 +938,17 @@
             <button type="button" class="cmp-mode-btn active" id="btn-cmp-perkw" aria-pressed="true">Per kW</button>
             <button type="button" class="cmp-mode-btn" id="btn-cmp-total" aria-pressed="false">Total</button>
           </div>
+          <button
+            type="button"
+            class="pill-btn-xs"
+            id="btn-export-compare-csv"
+            aria-label="Export comparison CSV"
+            title="Download comparison CSV"
+            disabled
+          >
+            <span id="export-cmp-icon" aria-hidden="true"></span>
+            <span>CSV</span>
+          </button>
           <button type="button" class="btn-link-sm" id="btn-compare-clear" title="Clear all pinned places" disabled>Clear</button>
           <button type="button" class="icon-btn-sm" id="btn-close-compare" aria-label="Close comparison" title="Close (Esc)"></button>
         </div>
@@ -890,19 +997,22 @@
     crossorigin="anonymous"
   ></script>
 
-  <script src="/static/js/icons.js?v=8"></script>
-  <script src="/static/js/layers.js?v=8"></script>
+  <script src="/static/js/icons.js?v=9"></script>
+  <script src="/static/js/units.js?v=9"></script>
+  <script src="/static/js/economics.js?v=9"></script>
+  <script src="/static/js/savedstore.js?v=9"></script>
+  <script src="/static/js/layers.js?v=9"></script>
   <script src="/static/js/gazetteer.js"></script>
   <script src="/static/js/search.js?v=2"></script>
   <script src="/static/js/terminator.js"></script>
   <script src="/static/js/usenergy.js?v=6"></script>
-  <script src="/static/js/heatmap.js?v=8"></script>
+  <script src="/static/js/heatmap.js?v=9"></script>
   <script src="/static/js/timeline.js"></script>
   <script src="/static/js/chart.js"></script>
-  <script src="/static/js/compare.js?v=8"></script>
-  <script src="/static/js/roof.js?v=4"></script>
+  <script src="/static/js/compare.js?v=9"></script>
+  <script src="/static/js/roof.js?v=9"></script>
   <script src="/static/js/suntab.js"></script>
-  <script src="/static/js/map.js?v=8"></script>
+  <script src="/static/js/map.js?v=9"></script>
 
 </body>
 </html>

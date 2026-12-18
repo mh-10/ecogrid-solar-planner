@@ -43,6 +43,7 @@
       this._toggleBtn = document.getElementById("btn-compare-toggle");
       this._closeBtn = document.getElementById("btn-close-compare");
       this._clearBtn = document.getElementById("btn-compare-clear");
+      this._exportCsvBtn = document.getElementById("btn-export-compare-csv");
       this._modePerKwBtn = document.getElementById("btn-cmp-perkw");
       this._modeTotalBtn = document.getElementById("btn-cmp-total");
       this._cardsWrap = document.getElementById("compare-places-grid");
@@ -65,6 +66,13 @@
       }
       if (this._clearBtn) {
         this._clearBtn.addEventListener("click", () => this.clear());
+      }
+      if (this._exportCsvBtn) {
+        this._exportCsvBtn.addEventListener("click", () => {
+          if (global.EcoSavedStore && this._places.length > 0) {
+            global.EcoSavedStore.exportCompareCsv(this._places, this._perKw);
+          }
+        });
       }
       if (this._modePerKwBtn) {
         this._modePerKwBtn.addEventListener("click", () => this.setPerKw(true));
@@ -180,6 +188,9 @@
       }
       if (this._clearBtn) {
         this._clearBtn.disabled = this._places.length === 0;
+      }
+      if (this._exportCsvBtn) {
+        this._exportCsvBtn.disabled = this._places.length === 0;
       }
 
       const hasPlaces = this._places.length > 0;

@@ -49,11 +49,13 @@ Explore global sunshine, cloud cover, and temperature across the seasons, and es
 | **Satellite Roof Drawing** | Switch to Esri satellite imagery, outline a roof polygon, and auto-pack 400 W panels aligned to the longest edge (65% usable area footprint estimate). |
 | **Tilt & Direction Controls** | Adjust roof tilt (`0°–60°`) and facing direction (`N/E/S/W` or `0°–359°`) with latitude-based rule-of-thumb defaults and live PVWatts updates. |
 | **Client-Side Sun Tab** | View today's sunrise, sunset, solar noon, noon sun angle, day length, solstice/equinox sun-path curves, and 12-month day lengths (including polar day/night). |
-| **US Estimated Savings & Grid Mix** | For US locations, see a rough annual savings range (`85%–100%` of EIA state residential rate or custom override), explanation popover, and 7-source state generation mix bar. |
-| **12-Month Production Chart** | Inspect seasonal monthly generation in a compact Chart.js bar chart with peak-month highlighting and customizable system size (`kW`). |
-| **Compare Places** | Pin up to 3 places from search or map clicks to compare side-by-side 12-month bars (defaulting to per-kW output), annual totals, and best/worst months. |
-| **Shareable Links** | Keeps the URL synced with the active place, layer, month, tilt, direction, and system size, with a one-click **Copy link** button. |
-| **Saved Locations** | Save and label interesting sites in SQLite, reopen them from the top-right saved list, or remove entries anytime. |
+| **US Estimated Savings, Payback & Grid Mix** | For US locations, see a rough annual savings range (`85%–100%` of EIA state residential rate or custom override), collapsible **Payback & 25-yr outlook**, explanation popover, and 7-source state generation mix bar. |
+| **CO₂ Avoided (Global)** | Estimates annual avoided carbon emissions (`t` or `lbs` CO₂/yr) and driving distance equivalent using the local US EIA state grid mix or global grid average. |
+| **Metric / US Unit Toggle** | Switch display units cleanly between Metric (`°C`, `cm`, `m²`) and US Customary (`°F`, `in`, `ft²`) across legends, hover readouts, roof outlines, and carbon impact. |
+| **12-Month Production Chart & CSV Export** | Inspect seasonal monthly generation in a compact Chart.js bar chart with peak-month highlighting, customizable system size (`kW`), and one-click CSV export (for single sites and comparisons). |
+| **Compare Places** | Pin up to 3 places from search or map clicks to compare side-by-side 12-month bars (defaulting to per-kW output), annual totals, best/worst months, and CSV export. |
+| **Shareable Links** | Keeps the URL synced with the active place, layer, month, unit mode, tilt, direction, and system size, with a one-click **Copy link** button. |
+| **Saved Locations & Backup** | Save and label sites in SQLite backed by client `localStorage` persistence across server restarts, with JSON export and import. |
 | **Live Connection Indicator** | Real-time status pill (`Live`, `Waking up`, or `Offline`) with a details popover showing active data sources and last update time. |
 
 ---

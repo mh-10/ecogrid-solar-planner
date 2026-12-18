@@ -31,6 +31,7 @@ let _selectedLon      = null;
 let _selectedName     = null;
 let _latestAnnualAc   = null;
 let _latestMonthlyAc  = null;
+let _latestSolrad     = null;
 let _customRateCents  = null;
 let _urlSyncTimer     = null;
 let _restoringFromUrl = false;
@@ -89,6 +90,11 @@ function mountStaticIcons() {
   setHtml("roof-done-icon", "check", 14);
   setHtml("roof-delete-pt-icon", "trash", 14);
   setHtml("savings-info-icon", "info", 12);
+  setHtml("co2-leaf-icon", "leaf", 14);
+  setHtml("export-site-icon", "download", 12);
+  setHtml("export-cmp-icon", "download", 12);
+  setHtml("export-saved-icon", "download", 12);
+  setHtml("import-saved-icon", "upload", 12);
   setHtml("save-btn-icon", "save", 14);
   setHtml("more-chevron", "chevron-down", 14);
 }
@@ -310,6 +316,9 @@ async function initAtlas() {
   initPanelTabs();
   initOrientationControls();
   initSavingsControls();
+  initEconomicsControls();
+  initUnitsControl();
+  initExportControls();
   initCompareAndShareControls();
 
   if (window.AtlasPlaceSearch) {
@@ -724,12 +733,13 @@ function updateLegend(layerId) {
   const ticksEl = document.getElementById("legend-ticks");
 
   if (titleEl) titleEl.textContent = layer.label;
-  if (unitEl)  unitEl.textContent  = layer.unit;
+  if (unitEl)  unitEl.textContent  = typeof layer.displayUnit === "function" ? layer.displayUnit() : layer.unit;
   if (barEl)   barEl.style.background = layer.cssGradient;
   if (ticksEl) {
-    ticksEl.innerHTML = layer.legendTicks
-      .map((t) => `<span>${t.label}</span>`)
-      .join("");
+    const ticks = typeof layer.displayLegendTicks === "function"
+      ? layer.displayLegendTicks()
+      : (layer.legendTicks || []).map((t) => t.label);
+    ticksEl.innerHTML = ticks.map((lbl) => `<span>${lbl}</span>`).join("");
   }
 }
 
@@ -859,10 +869,20 @@ function renderPlaceReadout(lat, lon, customName, isSelectedState) {
   if (placeEl) placeEl.textContent = place;
   if (coordEl) coordEl.textContent = coordsText;
   if (valEl) {
-    valEl.textContent = hasVal ? val.toFixed(layer.decimals) : "—";
+    valEl.textContent = hasVal
+      ? typeof layer.formatNumber === "function"
+        ? layer.formatNumber(val)
+        : val.toFixed(layer.decimals)
+      : "—";
     _lastReadoutVal = hasVal ? val : null;
   }
-  if (unitEl) unitEl.textContent = hasVal ? layer.unit : "";
+  if (unitEl) {
+    unitEl.textContent = hasVal
+      ? typeof layer.displayUnit === "function"
+        ? layer.displayUnit()
+        : layer.unit
+      : "";
+  }
 
   if (chipEl) {
     if (layer.usOnly) {
@@ -1219,6 +1239,10 @@ async function fetchAndRenderEstimate(lat, lon, displayName, opts = {}) {
     const activeMonth = _timeline ? Math.round(_timeline.monthFloat) % 12 : 5;
     _latestAnnualAc = outputs.ac_annual;
     _latestMonthlyAc = Array.isArray(outputs.ac_monthly) ? outputs.ac_monthly : null;
+    _latestSolrad = typeof outputs.solrad_annual === "number" ? outputs.solrad_annual : null;
+
+    const expBtn = document.getElementById("btn-export-site-csv");
+    if (expBtn) expBtn.classList.toggle("hidden", !_latestMonthlyAc);
 
     setPanelLoadingState("ready");
     placeMarker(lat, lon, outputs.ac_annual);
@@ -1372,6 +1396,7 @@ function refreshUsSavingsAndMix() {
     nonUsNote.classList.add("hidden");
     const valEl = document.getElementById("savings-range-val");
     if (valEl) valEl.textContent = "—";
+    refreshCo2AndPayback(null);
     return;
   }
 
@@ -1379,6 +1404,7 @@ function refreshUsSavingsAndMix() {
   if (!usState) {
     usBody.classList.add("hidden");
     nonUsNote.classList.remove("hidden");
+    refreshCo2AndPayback(null);
     return;
   }
 
@@ -1442,6 +1468,80 @@ function refreshUsSavingsAndMix() {
       )
       .join("");
   }
+
+  refreshCo2AndPayback(usState);
+}
+
+/* ============================================================
+   CO₂ Avoided + Payback & 25-Year Outlook (EcoEconomics)
+   ============================================================ */
+function initEconomicsControls() {
+  const costInput = document.getElementById("install-cost-input");
+  const itcToggle = document.getElementById("tax-credit-toggle");
+  const update = () => {
+    const usState =
+      _usEnergy && _usEnergy.isReady() && _selectedLat !== null && _selectedLon !== null
+        ? _usEnergy.lookupAt(_selectedLat, _selectedLon)
+        : null;
+    refreshCo2AndPayback(usState);
+  };
+  if (costInput) costInput.addEventListener("input", update);
+  if (itcToggle) itcToggle.addEventListener("change", update);
+}
+
+function refreshCo2AndPayback(usState) {
+  const co2Card = document.getElementById("co2-impact-card");
+  if (co2Card) {
+    if (window.EcoEconomics && _latestAnnualAc > 0) {
+      const co2 = window.EcoEconomics.computeCo2(_latestAnnualAc, usState);
+      if (co2) {
+        co2Card.classList.remove("hidden");
+        const valEl = document.getElementById("co2-annual-val");
+        const eqEl = document.getElementById("co2-equiv-val");
+        const srcEl = document.getElementById("co2-source-note");
+        if (valEl) valEl.textContent = co2.valueText;
+        if (eqEl) eqEl.textContent = co2.equivText;
+        if (srcEl) srcEl.textContent = co2.sourceLabel;
+      } else {
+        co2Card.classList.add("hidden");
+      }
+    } else {
+      co2Card.classList.add("hidden");
+    }
+  }
+
+  const chipEl = document.getElementById("payback-summary-chip");
+  const yrsEl = document.getElementById("payback-years-val");
+  const net25El = document.getElementById("payback-25yr-val");
+  const netCostEl = document.getElementById("payback-net-cost-val");
+  if (!window.EcoEconomics || !usState || !_latestAnnualAc) {
+    if (chipEl) chipEl.textContent = "—";
+    if (yrsEl) yrsEl.textContent = "—";
+    if (net25El) net25El.textContent = "—";
+    if (netCostEl) netCostEl.textContent = "—";
+    return;
+  }
+
+  const stateRate = usState.price_cents || 0;
+  const activeRate = _customRateCents && _customRateCents > 0 ? _customRateCents : stateRate;
+  const costInput = document.getElementById("install-cost-input");
+  const itcToggle = document.getElementById("tax-credit-toggle");
+  const costPerWatt = parseFloat(costInput ? costInput.value : "2.85") || 2.85;
+  const applyTaxCredit = itcToggle ? itcToggle.checked : true;
+
+  const pb = window.EcoEconomics.computePayback({
+    annualKwh: _latestAnnualAc,
+    systemKw: getCapacityInput(),
+    rateCents: activeRate,
+    costPerWatt,
+    applyTaxCredit,
+  });
+
+  if (!pb) return;
+  if (chipEl) chipEl.textContent = pb.paybackRangeText;
+  if (yrsEl) yrsEl.textContent = pb.paybackRangeText;
+  if (net25El) net25El.textContent = pb.net25RangeText;
+  if (netCostEl) netCostEl.textContent = pb.netCostText;
 }
 
 /* ============================================================
@@ -1551,17 +1651,39 @@ async function saveLocation() {
   if (saveBtn) saveBtn.disabled = true;
 
   try {
+    const payload = {
+      name,
+      latitude: _selectedLat,
+      longitude: _selectedLon,
+      system_capacity_kw: capacity,
+      tilt: _tiltDeg,
+      azimuth: _azimuthDeg,
+    };
+
+    if (window.EcoSavedStore) {
+      const { entry, localOnly } = await window.EcoSavedStore.save(
+        API_BASE,
+        trackedApiFetch,
+        payload,
+        {
+          acAnnual: _latestAnnualAc,
+          acMonthly: _latestMonthlyAc,
+          solradAnnual: _latestSolrad,
+        }
+      );
+      showToast(
+        localOnly ? `Saved "${entry.name}" locally` : `Saved "${entry.name}"`,
+        "success"
+      );
+      nameInput.value = "";
+      loadSavedLocations();
+      return;
+    }
+
     const res = await trackedApiFetch(`${API_BASE}/locations`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        name,
-        latitude: _selectedLat,
-        longitude: _selectedLon,
-        system_capacity_kw: capacity,
-        tilt: _tiltDeg,
-        azimuth: _azimuthDeg,
-      }),
+      body: JSON.stringify(payload),
     });
 
     if (!res.ok) throw new Error(`Server error ${res.status}`);
@@ -1578,25 +1700,46 @@ async function saveLocation() {
   }
 }
 
-async function loadSavedLocations() {
-  const listEl  = document.getElementById("saved-locations");
+function renderSavedLocationsList(locations) {
+  const listEl = document.getElementById("saved-locations");
   const countEl = document.getElementById("saved-count-pill");
-  listEl.innerHTML = `<p class="empty-state">Loading...</p>`;
+  const expBtn = document.getElementById("btn-export-saved");
+  if (countEl) countEl.textContent = String(locations.length);
+  if (expBtn) expBtn.disabled = locations.length === 0;
+  if (!listEl) return;
 
+  if (locations.length === 0) {
+    listEl.innerHTML = `<p class="empty-state">No saved locations yet. Click anywhere on the map to save one.</p>`;
+    return;
+  }
+
+  listEl.innerHTML = "";
+  locations.forEach((loc) => renderSavedItem(loc, listEl));
+}
+
+async function loadSavedLocations() {
+  const listEl = document.getElementById("saved-locations");
+  if (!listEl) return;
+
+  if (window.EcoSavedStore) {
+    const cached = window.EcoSavedStore.getLocalList();
+    if (cached.length > 0) {
+      renderSavedLocationsList(cached);
+    } else {
+      listEl.innerHTML = `<p class="empty-state">Loading...</p>`;
+    }
+
+    const { locations } = await window.EcoSavedStore.loadAndSync(API_BASE, trackedApiFetch);
+    renderSavedLocationsList(locations);
+    return;
+  }
+
+  listEl.innerHTML = `<p class="empty-state">Loading...</p>`;
   try {
     const res = await trackedApiFetch(`${API_BASE}/locations`);
     if (!res.ok) throw new Error(`Server error ${res.status}`);
     const locations = await res.json();
-
-    if (countEl) countEl.textContent = String(locations.length);
-
-    if (locations.length === 0) {
-      listEl.innerHTML = `<p class="empty-state">No saved locations yet. Click anywhere on the map to save one.</p>`;
-      return;
-    }
-
-    listEl.innerHTML = "";
-    locations.forEach((loc) => renderSavedItem(loc, listEl));
+    renderSavedLocationsList(locations);
   } catch (err) {
     listEl.innerHTML = `<p class="empty-state">Could not load saved spots.</p>`;
     console.error(err);
@@ -1634,7 +1777,7 @@ function renderSavedItem(loc, container) {
 
   item.querySelector(".btn-delete").addEventListener("click", async (e) => {
     e.stopPropagation();
-    await deleteLocation(loc.id, loc.name);
+    await deleteLocation(loc);
   });
 
   container.appendChild(item);
@@ -1647,7 +1790,13 @@ async function jumpToLocation(loc) {
   _hoverActive = false;
 
   if (_roofTool) _roofTool.clearRoof();
-  applyOrientationDefaults(loc.latitude);
+  if (typeof loc.tilt === "number" && typeof loc.azimuth === "number") {
+    _tiltDeg = loc.tilt;
+    _azimuthDeg = loc.azimuth;
+    syncOrientationUI(Math.max(5, Math.min(55, Math.round(Math.abs(loc.latitude)))));
+  } else {
+    applyOrientationDefaults(loc.latitude);
+  }
   setCardOpen(true);
   setCoordDisplay(loc.latitude, loc.longitude, loc.name);
   renderPlaceReadout(loc.latitude, loc.longitude, loc.name, true);
@@ -1674,24 +1823,43 @@ async function jumpToLocation(loc) {
   if (capInput) capInput.value = String(cap);
 
   if (loc.monthly_kwh && Array.isArray(loc.monthly_kwh)) {
+    _latestAnnualAc = loc.annual_kwh;
+    _latestMonthlyAc = loc.monthly_kwh;
+    _latestSolrad = typeof loc.solrad_annual === "number" ? loc.solrad_annual : null;
+    const expBtn = document.getElementById("btn-export-site-csv");
+    if (expBtn) expBtn.classList.remove("hidden");
+
     setPanelLoadingState("ready");
     renderSolarChart(loc.monthly_kwh, loc.name, activeMonth);
     setAnnualBadge(loc.annual_kwh);
     updateSunScoreGauge(loc.annual_kwh, cap, loc.solrad_annual);
     updateMoreDetails({ solrad_annual: loc.solrad_annual, capacity_factor: null });
+    refreshUsSavingsAndMix();
+    updateCompareButtonsUI();
     placeMarker(loc.latitude, loc.longitude, loc.annual_kwh);
     const saveBtn = document.getElementById("btn-save");
     if (saveBtn) saveBtn.disabled = false;
+    scheduleUrlSync();
   } else {
     await fetchAndRenderEstimate(loc.latitude, loc.longitude, loc.name);
   }
 }
 
-async function deleteLocation(id, name) {
+async function deleteLocation(locOrId, maybeName) {
+  const loc = typeof locOrId === "object" && locOrId !== null
+    ? locOrId
+    : { id: locOrId, serverId: locOrId, name: maybeName || "location" };
+
   try {
-    const res = await trackedApiFetch(`${API_BASE}/locations/${id}`, { method: "DELETE" });
+    if (window.EcoSavedStore) {
+      const remaining = await window.EcoSavedStore.remove(API_BASE, trackedApiFetch, loc);
+      renderSavedLocationsList(remaining);
+      showToast(`Removed "${loc.name}"`, "success");
+      return;
+    }
+    const res = await trackedApiFetch(`${API_BASE}/locations/${loc.id}`, { method: "DELETE" });
     if (!res.ok) throw new Error(`Server error ${res.status}`);
-    showToast(`Removed "${name}"`, "success");
+    showToast(`Removed "${loc.name}"`, "success");
     loadSavedLocations();
   } catch (err) {
     showToast(`Delete failed: ${err.message}`, "error");
@@ -1836,6 +2004,9 @@ function syncUrlNow() {
 
   params.set("layer", layerId);
   params.set("m", String(monthNum));
+  if (window.EcoUnits && window.EcoUnits.isUS()) {
+    params.set("u", "us");
+  }
 
   const cardOpen = document.body.classList.contains("card-open") || (_compare && _compare.isOpen());
   if (cardOpen && _selectedLat !== null && _selectedLon !== null) {
@@ -2002,6 +2173,103 @@ function initCompareAndShareControls() {
 
   const copyDockBtn = document.getElementById("btn-copy-link-dock");
   if (copyDockBtn) copyDockBtn.addEventListener("click", () => copyShareableLink(copyDockBtn));
+}
+
+/* ============================================================
+   Metric / US Units Switcher + CSV / JSON Exports
+   ============================================================ */
+function initUnitsControl() {
+  const btn = document.getElementById("btn-toggle-units");
+  const glyph = document.getElementById("unit-toggle-glyph");
+  if (!btn || !window.EcoUnits) return;
+
+  const syncBtnUI = () => {
+    const us = window.EcoUnits.isUS();
+    btn.classList.toggle("active", us);
+    btn.setAttribute("aria-pressed", us ? "true" : "false");
+    if (glyph) glyph.textContent = us ? "°F" : "°C";
+    btn.title = us
+      ? "Units: US (°F, in, ft²) — click to switch to Metric (°C, cm, m²)"
+      : "Units: Metric (°C, cm, m²) — click to switch to US (°F, in, ft²)";
+  };
+
+  syncBtnUI();
+
+  btn.addEventListener("click", () => {
+    const next = window.EcoUnits.toggle();
+    syncBtnUI();
+    if (_heatmap) updateLegend(_heatmap.getLayerId());
+    refreshPlaceReadout();
+    refreshClimateSnapshot();
+    if (_roofTool && typeof _roofTool.refreshUnitLabels === "function") {
+      _roofTool.refreshUnitLabels();
+    }
+    const usState =
+      _usEnergy && _usEnergy.isReady() && _selectedLat !== null && _selectedLon !== null
+        ? _usEnergy.lookupAt(_selectedLat, _selectedLon)
+        : null;
+    refreshCo2AndPayback(usState);
+    scheduleUrlSync();
+    showToast(
+      next === "us" ? "Switched to US units (°F, in, ft²)" : "Switched to Metric units (°C, cm, m²)",
+      "info"
+    );
+  });
+}
+
+function initExportControls() {
+  const siteCsvBtn = document.getElementById("btn-export-site-csv");
+  if (siteCsvBtn) {
+    siteCsvBtn.addEventListener("click", () => {
+      if (!window.EcoSavedStore || !_latestMonthlyAc) return;
+      const ok = window.EcoSavedStore.exportSiteCsv({
+        name: _selectedName || "Selected location",
+        lat: _selectedLat,
+        lon: _selectedLon,
+        capacityKw: getCapacityInput(),
+        tilt: _tiltDeg,
+        azimuth: _azimuthDeg,
+        acAnnual: _latestAnnualAc,
+        acMonthly: _latestMonthlyAc,
+        solradAnnual: _latestSolrad,
+      });
+      if (ok) showToast("Exported 12-month CSV", "success");
+    });
+  }
+
+  const exportSavedBtn = document.getElementById("btn-export-saved");
+  if (exportSavedBtn) {
+    exportSavedBtn.addEventListener("click", () => {
+      if (!window.EcoSavedStore) return;
+      const count = window.EcoSavedStore.exportSavedJson();
+      showToast(`Exported ${count} saved location${count === 1 ? "" : "s"}`, "success");
+    });
+  }
+
+  const importSavedBtn = document.getElementById("btn-import-saved");
+  const importFileInput = document.getElementById("saved-import-file");
+  if (importSavedBtn && importFileInput) {
+    importSavedBtn.addEventListener("click", () => {
+      importFileInput.value = "";
+      importFileInput.click();
+    });
+    importFileInput.addEventListener("change", async () => {
+      const file = importFileInput.files && importFileInput.files[0];
+      if (!file || !window.EcoSavedStore) return;
+      try {
+        const text = await file.text();
+        const { added, total } = window.EcoSavedStore.importSavedJsonText(text);
+        renderSavedLocationsList(window.EcoSavedStore.getLocalList());
+        showToast(
+          added > 0 ? `Imported ${added} saved site${added === 1 ? "" : "s"} (${total} total)` : "All sites already in saved list",
+          "success"
+        );
+      } catch (err) {
+        showToast("Could not read JSON file", "error");
+        console.error(err);
+      }
+    });
+  }
 }
 
 /* ============================================================

@@ -826,8 +826,11 @@
         const capEl = document.getElementById("system-capacity");
         const prevCap = capEl ? capEl.value : "";
         if (snap.hadRoof && snap.stats) {
+          const areaTxt = global.EcoUnits
+            ? global.EcoUnits.formatArea(snap.stats.footprintM2)
+            : `${snap.stats.footprintM2} m²`;
           if (this._panelStatsText) {
-            this._panelStatsText.textContent = `${snap.stats.panelCount} panels · ${snap.stats.systemKw.toFixed(1)} kW (${snap.stats.footprintM2} m² roof)`;
+            this._panelStatsText.textContent = `${snap.stats.panelCount} panels · ${snap.stats.systemKw.toFixed(1)} kW (${areaTxt} roof)`;
           }
           if (this._panelSummary) this._panelSummary.classList.remove("hidden");
           if (this._drawBtn) this._drawBtn.classList.add("hidden");
@@ -1185,16 +1188,18 @@
       const check = this._validatePolygon(previewPts);
       if (!check.valid) {
         const roughArea = check.poly ? Math.round(global.turf.area(check.poly)) : 0;
+        const roughTxt = global.EcoUnits ? global.EcoUnits.formatArea(roughArea) : `${roughArea} m²`;
         if (this._liveStatsEl) {
-          this._liveStatsEl.textContent = `${roughArea} m² · adjusting...`;
+          this._liveStatsEl.textContent = `${roughTxt} · adjusting...`;
         }
         return;
       }
 
       const usableM2 = check.area * USABLE_FACTOR;
       const estPanels = Math.max(0, Math.floor(usableM2 / PANEL_AREA_M2));
+      const areaTxt = global.EcoUnits ? global.EcoUnits.formatArea(check.area) : `${Math.round(check.area)} m²`;
       if (this._liveStatsEl) {
-        this._liveStatsEl.textContent = `${Math.round(check.area)} m² · ~${estPanels} panels preview`;
+        this._liveStatsEl.textContent = `${areaTxt} · ~${estPanels} panels preview`;
       }
     }
 
@@ -1263,10 +1268,12 @@
       this._lastStats = stats;
       this._lastValidStats = { ...stats };
 
-      const summaryLine = `${panelCount} panels (${systemKw.toFixed(1)} kW) · ${stats.footprintM2} m² footprint (${stats.usableM2} m² usable)`;
+      const fpTxt = global.EcoUnits ? global.EcoUnits.formatArea(stats.footprintM2) : `${stats.footprintM2} m²`;
+      const usTxt = global.EcoUnits ? global.EcoUnits.formatArea(stats.usableM2) : `${stats.usableM2} m²`;
+      const summaryLine = `${panelCount} panels (${systemKw.toFixed(1)} kW) · ${fpTxt} footprint (${usTxt} usable)`;
       if (this._liveStatsEl) this._liveStatsEl.textContent = summaryLine;
       if (this._panelStatsText) {
-        this._panelStatsText.textContent = `${panelCount} panels · ${systemKw.toFixed(1)} kW (${stats.footprintM2} m² roof)`;
+        this._panelStatsText.textContent = `${panelCount} panels · ${systemKw.toFixed(1)} kW (${fpTxt} roof)`;
       }
       if (this._panelSummary) this._panelSummary.classList.remove("hidden");
       if (this._drawBtn) this._drawBtn.classList.add("hidden");
@@ -1430,7 +1437,8 @@
       }
 
       if (this._liveStatsEl && n === 0) {
-        this._liveStatsEl.textContent = "0 m² · 0 panels";
+        const zeroArea = global.EcoUnits ? global.EcoUnits.formatArea(0) : "0 m²";
+        this._liveStatsEl.textContent = `${zeroArea} · 0 panels`;
       }
 
       if (this._invalidEl) {
@@ -1605,6 +1613,23 @@
       const src = this.map.getSource("ecogrid-roof-panels");
       if (src) {
         src.setData({ type: "FeatureCollection", features });
+      }
+    }
+
+    refreshUnitLabels() {
+      const s = this._lastValidStats;
+      if (s && s.panelCount > 0) {
+        const fpTxt = global.EcoUnits ? global.EcoUnits.formatArea(s.footprintM2) : `${s.footprintM2} m²`;
+        const usTxt = global.EcoUnits ? global.EcoUnits.formatArea(s.usableM2) : `${s.usableM2} m²`;
+        if (this._panelStatsText) {
+          this._panelStatsText.textContent = `${s.panelCount} panels · ${s.systemKw.toFixed(1)} kW (${fpTxt} roof)`;
+        }
+        if (this._liveStatsEl && this._active) {
+          this._liveStatsEl.textContent = `${s.panelCount} panels (${s.systemKw.toFixed(1)} kW) · ${fpTxt} footprint (${usTxt} usable)`;
+        }
+      } else if (this._liveStatsEl && this._active && this._points.length === 0) {
+        const zeroArea = global.EcoUnits ? global.EcoUnits.formatArea(0) : "0 m²";
+        this._liveStatsEl.textContent = `${zeroArea} · 0 panels`;
       }
     }
   }

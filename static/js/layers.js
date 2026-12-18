@@ -78,7 +78,20 @@
         cssGradient: buildCssGradient(config.stops),
         format(val) {
           if (val === null || val === undefined || Number.isNaN(val)) return "—";
+          if (global.EcoUnits) return global.EcoUnits.formatLayerValue(this, val);
           return `${val.toFixed(this.decimals)} ${this.unit}`.trim();
+        },
+        formatNumber(val) {
+          if (val === null || val === undefined || Number.isNaN(val)) return "—";
+          if (global.EcoUnits) return global.EcoUnits.formatLayerNumber(this, val);
+          return val.toFixed(this.decimals);
+        },
+        displayUnit() {
+          return global.EcoUnits ? global.EcoUnits.getLayerUnit(this) : this.unit;
+        },
+        displayLegendTicks() {
+          if (global.EcoUnits) return global.EcoUnits.getLegendTicks(this);
+          return (this.legendTicks || []).map((t) => t.label);
         },
         normalizeToIndex(val) {
           const [min, max] = this.domain;

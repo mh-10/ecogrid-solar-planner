@@ -637,7 +637,7 @@ summary:focus-visible,
   position: absolute;
   top: var(--safe-edge);
   right: var(--safe-edge);
-  z-index: 840;
+  z-index: 930;
   display: flex;
   align-items: center;
   gap: var(--space-2);
@@ -774,6 +774,35 @@ summary:focus-visible,
   text-align: center;
   padding: var(--space-4) var(--space-2);
   line-height: 1.45;
+}
+
+.saved-popover-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3) var(--space-3);
+  border-top: 1px solid var(--border-glass);
+}
+
+.saved-io-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: var(--fs-11);
+  color: var(--text-muted);
+  transition: color var(--motion-fast) var(--ease-out);
+}
+.saved-io-btn:hover {
+  color: var(--accent-amber);
+}
+
+.unit-lens-circle {
+  font-family: var(--font-display);
+  font-size: 12px;
+  font-weight: var(--fw-semibold);
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
 }
 
 /* =========================================================================
@@ -1675,7 +1704,14 @@ body.panel-collapsed .panel-scroll {
 .chart-heading-row {
   display: flex;
   justify-content: space-between;
-  align-items: baseline;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.chart-heading-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
 }
 
 .chart-heading-row h3 {
@@ -2450,6 +2486,168 @@ body.roof-mode .lens-dock {
   font-size: var(--fs-12);
   color: var(--text-muted);
   line-height: 1.4;
+}
+
+/* =========================================================================
+   Payback & 25-Year Outlook + Global CO₂ Impact
+   ========================================================================= */
+.payback-details {
+  margin-top: var(--space-1);
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--border-glass);
+}
+
+.payback-summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  font-size: var(--fs-11);
+  color: var(--text-muted);
+  cursor: pointer;
+  user-select: none;
+}
+.payback-summary::-webkit-details-marker {
+  display: none;
+}
+.payback-summary:hover {
+  color: var(--text-primary);
+}
+.payback-summary-chip {
+  font-family: var(--font-display);
+  font-size: var(--fs-11);
+  font-weight: var(--fw-semibold);
+  color: var(--accent-amber);
+  font-variant-numeric: tabular-nums;
+}
+
+.payback-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+
+.payback-inputs-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+
+.payback-input-lbl {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--fs-11);
+  color: var(--text-muted);
+}
+
+.payback-check-lbl {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--fs-11);
+  color: var(--text-primary);
+  cursor: pointer;
+  user-select: none;
+}
+.payback-check-lbl input {
+  accent-color: var(--accent-amber);
+  width: 14px;
+  height: 14px;
+  cursor: pointer;
+}
+
+.payback-stats-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-2);
+}
+
+.payback-stat {
+  padding: 6px var(--space-2);
+  border-radius: var(--radius-sm);
+  background: rgba(8, 10, 18, 0.45);
+  border: 1px solid var(--border-glass);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.payback-stat span {
+  font-size: 10px;
+  color: var(--text-muted);
+}
+.payback-stat strong {
+  font-family: var(--font-display);
+  font-size: var(--fs-12);
+  font-weight: var(--fw-semibold);
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+.payback-assumptions {
+  font-size: 10px;
+  color: var(--text-muted);
+  line-height: 1.35;
+}
+
+.co2-impact-card {
+  padding: var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--surface-inset);
+  border: 1px solid var(--border-glass);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.co2-impact-card.hidden {
+  display: none;
+}
+
+.co2-top-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.co2-label-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--status-green);
+}
+
+.co2-title {
+  font-size: var(--fs-12);
+  font-weight: var(--fw-semibold);
+  color: var(--text-primary);
+}
+
+.co2-value {
+  font-family: var(--font-display);
+  font-size: var(--fs-14);
+  font-weight: var(--fw-semibold);
+  color: var(--status-green);
+  font-variant-numeric: tabular-nums;
+}
+
+.co2-sub-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+  font-size: var(--fs-11);
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.co2-source {
+  font-size: 10px;
 }
 
 /* =========================================================================
