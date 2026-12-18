@@ -631,13 +631,20 @@ summary:focus-visible,
 }
 
 /* =========================================================================
-   Top-Right Saved Locations Round Icon Button & Popover
+   Top-Right Compare & Saved Locations Cluster
    ========================================================================= */
-.top-right-saved {
+.top-right-cluster {
   position: absolute;
   top: var(--safe-edge);
   right: var(--safe-edge);
   z-index: 840;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.top-right-saved {
+  position: relative;
 }
 
 .saved-circle-btn {
@@ -1125,6 +1132,265 @@ summary:focus-visible,
   border-color: var(--border-strong);
 }
 
+.pill-btn-xs {
+  height: 28px;
+  padding: 0 8px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-inset);
+  border: 1px solid var(--border-glass);
+  color: var(--text-primary);
+  font-size: var(--fs-11);
+  font-weight: var(--fw-medium);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: background var(--motion-fast) var(--ease-out), border-color var(--motion-fast) var(--ease-out), color var(--motion-fast) var(--ease-out);
+}
+.pill-btn-xs:hover {
+  background: var(--surface-hover);
+  border-color: var(--border-strong);
+}
+.pill-btn-xs.active,
+.pill-btn-xs[aria-pressed="true"] {
+  background: var(--accent-amber-soft);
+  border-color: var(--accent-amber-border);
+  color: var(--accent-amber);
+}
+.pill-btn-xs.copied {
+  background: rgba(74, 222, 128, 0.16);
+  border-color: rgba(74, 222, 128, 0.45);
+  color: #86EFAC;
+}
+
+.panel-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+/* =========================================================================
+   Compare Places Card (Up to 3 Pinned Sites, Per-kW Default)
+   ========================================================================= */
+.compare-card {
+  position: absolute;
+  bottom: calc(var(--safe-edge) + 8px);
+  right: calc(var(--safe-edge) + 80px);
+  z-index: 910;
+  width: min(460px, calc(100vw - 128px));
+  max-height: 62vh;
+  border-radius: var(--radius-lg);
+  background: var(--surface-glass-strong);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  transform: translateY(16px);
+  opacity: 0;
+  pointer-events: none;
+  transition: transform var(--motion-base) var(--ease-out), opacity var(--motion-base) var(--ease-out);
+}
+
+body.compare-open .compare-card {
+  transform: translateY(0);
+  opacity: 1;
+  pointer-events: auto;
+}
+
+body.compare-open .click-panel {
+  transform: translateY(16px);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.cmp-mode-pills {
+  display: inline-flex;
+  padding: 2px;
+  border-radius: var(--radius-pill);
+  background: rgba(8, 10, 18, 0.55);
+  border: 1px solid var(--border-glass);
+}
+
+.cmp-mode-btn {
+  height: 24px;
+  padding: 0 9px;
+  border: none;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--text-muted);
+  font-size: var(--fs-11);
+  font-weight: var(--fw-medium);
+  cursor: pointer;
+  transition: background var(--motion-fast) var(--ease-out), color var(--motion-fast) var(--ease-out);
+}
+.cmp-mode-btn.active {
+  background: var(--accent-amber);
+  color: #080A12;
+  font-weight: var(--fw-semibold);
+}
+
+.compare-scroll {
+  padding: var(--space-3) var(--space-4) var(--space-4);
+  overflow-y: auto;
+  overflow-x: hidden;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.compare-empty-state {
+  padding: var(--space-4) var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--surface-inset);
+  border: 1px solid var(--border-glass);
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+  font-size: var(--fs-12);
+  color: var(--text-muted);
+  line-height: 1.45;
+}
+.compare-empty-state.hidden,
+.compare-places-grid.hidden,
+.compare-chart-wrap.hidden {
+  display: none;
+}
+
+.compare-places-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(126px, 1fr));
+  gap: var(--space-2);
+}
+
+.cmp-place-chip {
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  background: var(--surface-inset);
+  border: 1px solid var(--border-glass);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.cmp-chip-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+}
+
+.cmp-chip-focus {
+  flex: 1;
+  min-width: 0;
+  background: transparent;
+  border: none;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-primary);
+  cursor: pointer;
+  text-align: left;
+}
+.cmp-chip-focus:hover .cmp-name {
+  color: var(--accent-amber);
+}
+
+.cmp-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.cmp-name {
+  font-size: var(--fs-12);
+  font-weight: var(--fw-semibold);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cmp-remove-btn {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.cmp-remove-btn:hover {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+
+.cmp-chip-annual {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  font-variant-numeric: tabular-nums;
+}
+.cmp-chip-annual strong {
+  font-family: var(--font-display);
+  font-size: var(--fs-16);
+  font-weight: var(--fw-semibold);
+  color: var(--text-primary);
+}
+.cmp-chip-annual span {
+  font-size: 10px;
+  color: var(--text-muted);
+}
+
+.cmp-chip-meta {
+  font-size: 10px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.cmp-chip-extrema {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin-top: 2px;
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+.cmp-ext.best {
+  color: var(--accent-amber);
+}
+.cmp-ext.worst {
+  color: var(--text-muted);
+}
+
+.compare-chart-wrap {
+  min-width: 0;
+  width: 100%;
+}
+
+.compare-chart-box {
+  position: relative;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  height: 155px;
+  padding: var(--space-2);
+  border-radius: var(--radius-sm);
+  background: var(--surface-inset);
+  border: 1px solid var(--border-glass);
+  overflow: hidden;
+}
+
 /* =========================================================================
    Floating Click Panel (Desktop 380px bottom-right, <= 60vh)
    ========================================================================= */
@@ -1188,13 +1454,6 @@ body.panel-collapsed .panel-scroll {
   color: var(--text-muted);
   font-variant-numeric: tabular-nums;
   margin-top: 2px;
-}
-
-.panel-header-actions {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  flex-shrink: 0;
 }
 
 .panel-scroll {
@@ -2401,7 +2660,7 @@ body.roof-mode .lens-dock {
     display: none;
   }
 
-  .top-right-saved {
+  .top-right-cluster {
     top: calc(var(--safe-edge) + env(safe-area-inset-top));
     right: calc(var(--safe-edge) + env(safe-area-inset-right));
   }
@@ -2430,7 +2689,8 @@ body.roof-mode .lens-dock {
   .maplibregl-ctrl-top-right {
     bottom: calc(var(--safe-edge) + env(safe-area-inset-bottom) + 20px) !important;
   }
-  body.card-open .maplibregl-ctrl-top-right {
+  body.card-open .maplibregl-ctrl-top-right,
+  body.compare-open .maplibregl-ctrl-top-right {
     bottom: calc(30vh + 12px) !important;
   }
   .maplibregl-ctrl-group button {
@@ -2442,7 +2702,8 @@ body.roof-mode .lens-dock {
     top: calc(var(--safe-edge) + env(safe-area-inset-top) + 108px);
     bottom: calc(var(--safe-edge) + env(safe-area-inset-bottom) + 96px);
   }
-  body.card-open .right-dock-rail {
+  body.card-open .right-dock-rail,
+  body.compare-open .right-dock-rail {
     bottom: calc(30vh + 86px);
   }
 
@@ -2496,9 +2757,29 @@ body.roof-mode .lens-dock {
   }
 
   body.card-open .sun-dial,
-  body.card-open .atlas-legend {
+  body.card-open .atlas-legend,
+  body.compare-open .sun-dial,
+  body.compare-open .atlas-legend {
     opacity: 0;
     pointer-events: none;
+  }
+
+  .compare-card {
+    left: 0;
+    right: 0;
+    bottom: 0;
+    width: 100%;
+    max-height: 62vh;
+    border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+
+  body.compare-open .maplibregl-ctrl-top-right {
+    opacity: 0;
+    pointer-events: none;
+  }
+  body.compare-open .right-dock-rail {
+    bottom: calc(62vh + 12px);
   }
 
   .roof-toolbar {
@@ -2611,7 +2892,8 @@ body.roof-mode .lens-dock {
     height: 36px;
   }
 
-  .click-panel {
+  .click-panel,
+  .compare-card {
     width: min(344px, calc(100vw - 440px));
     min-width: 290px;
     max-height: calc(100dvh - var(--safe-edge) - 72px);

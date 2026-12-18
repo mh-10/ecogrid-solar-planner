@@ -22,7 +22,7 @@
   />
 
   <!-- ── App Styles ──────────────────────────────────────────────────── -->
-  <link rel="stylesheet" href="/static/css/style.css?v=7" />
+  <link rel="stylesheet" href="/static/css/style.css?v=8" />
 </head>
 <body>
 
@@ -152,39 +152,54 @@
       <p class="readout-explanation hidden" id="readout-explanation"></p>
     </aside>
 
-    <!-- ── Top-Right: Saved Locations Round Icon Button + Popover ──── -->
-    <div class="top-right-saved" id="top-right-saved">
+    <!-- ── Top-Right: Compare + Saved Locations Cluster ────────────── -->
+    <div class="top-right-cluster" id="top-right-cluster">
       <button
         type="button"
         class="floating-panel saved-circle-btn"
-        id="btn-saved-toggle"
+        id="btn-compare-toggle"
         aria-expanded="false"
-        aria-controls="saved-popover"
-        aria-label="Saved locations"
-        title="Saved locations"
+        aria-controls="compare-card"
+        aria-label="Compare pinned places"
+        title="Compare places (up to 3)"
       >
-        <span id="saved-btn-icon" aria-hidden="true"></span>
-        <span class="saved-badge" id="saved-count-pill">0</span>
+        <span id="compare-btn-icon" aria-hidden="true"></span>
+        <span class="saved-badge" id="compare-count-pill">0</span>
       </button>
 
-      <div
-        class="floating-panel saved-popover hidden"
-        id="saved-popover"
-        role="dialog"
-        aria-label="Saved locations"
-      >
-        <div class="saved-popover-header">
-          <span>Saved Locations</span>
-          <button
-            type="button"
-            class="icon-btn-sm"
-            id="btn-close-saved-popover"
-            aria-label="Close saved locations"
-            title="Close"
-          ></button>
-        </div>
-        <div id="saved-locations" class="saved-list">
-          <p class="empty-state">Loading...</p>
+      <div class="top-right-saved" id="top-right-saved">
+        <button
+          type="button"
+          class="floating-panel saved-circle-btn"
+          id="btn-saved-toggle"
+          aria-expanded="false"
+          aria-controls="saved-popover"
+          aria-label="Saved locations"
+          title="Saved locations"
+        >
+          <span id="saved-btn-icon" aria-hidden="true"></span>
+          <span class="saved-badge" id="saved-count-pill">0</span>
+        </button>
+
+        <div
+          class="floating-panel saved-popover hidden"
+          id="saved-popover"
+          role="dialog"
+          aria-label="Saved locations"
+        >
+          <div class="saved-popover-header">
+            <span>Saved Locations</span>
+            <button
+              type="button"
+              class="icon-btn-sm"
+              id="btn-close-saved-popover"
+              aria-label="Close saved locations"
+              title="Close"
+            ></button>
+          </div>
+          <div id="saved-locations" class="saved-list">
+            <p class="empty-state">Loading...</p>
+          </div>
         </div>
       </div>
     </div>
@@ -219,6 +234,16 @@
             title="Day / Night — Toggle live sunlight shadow"
           >
             <span class="lens-circle" id="icon-terminator"></span>
+          </button>
+
+          <button
+            type="button"
+            class="lens-btn lens-utility"
+            id="btn-copy-link-dock"
+            aria-label="Copy shareable link"
+            title="Copy shareable link"
+          >
+            <span class="lens-circle" id="icon-copy-dock"></span>
           </button>
         </div>
       </nav>
@@ -393,6 +418,27 @@
           <p class="panel-coords" id="coords-display">0.0°N 0.0°E</p>
         </div>
         <div class="panel-header-actions">
+          <button
+            type="button"
+            class="pill-btn-xs"
+            id="btn-pin-compare"
+            aria-pressed="false"
+            aria-label="Pin place to compare"
+            title="Pin to compare (up to 3 places)"
+          >
+            <span id="pin-compare-icon" aria-hidden="true"></span>
+            <span id="pin-compare-label">Compare</span>
+          </button>
+          <button
+            type="button"
+            class="pill-btn-xs"
+            id="btn-copy-link"
+            aria-label="Copy shareable link"
+            title="Copy link to this view"
+          >
+            <span id="copy-link-icon" aria-hidden="true"></span>
+            <span id="copy-link-label">Copy link</span>
+          </button>
           <button
             type="button"
             class="icon-btn-sm"
@@ -720,6 +766,10 @@
                   <span>Air temperature</span>
                   <strong id="snap-temp">—</strong>
                 </div>
+                <div class="detail-row">
+                  <span>Snow depth</span>
+                  <strong id="snap-snow">—</strong>
+                </div>
               </div>
             </details>
           </div>
@@ -774,6 +824,44 @@
         </div>
       </div>
     </aside>
+
+    <!-- ── Compact Compare Places Card (up to 3 locations) ────────── -->
+    <aside
+      class="floating-panel compare-card"
+      id="compare-card"
+      aria-label="Compare solar places"
+      aria-hidden="true"
+    >
+      <div class="panel-header">
+        <div class="panel-place-wrap">
+          <h2 class="panel-place-title">Compare places</h2>
+          <p class="panel-coords">Side-by-side 12-month solar output (up to 3)</p>
+        </div>
+        <div class="panel-header-actions">
+          <div class="cmp-mode-pills" role="group" aria-label="Comparison metric">
+            <button type="button" class="cmp-mode-btn active" id="btn-cmp-perkw" aria-pressed="true">Per kW</button>
+            <button type="button" class="cmp-mode-btn" id="btn-cmp-total" aria-pressed="false">Total</button>
+          </div>
+          <button type="button" class="btn-link-sm" id="btn-compare-clear" title="Clear all pinned places" disabled>Clear</button>
+          <button type="button" class="icon-btn-sm" id="btn-close-compare" aria-label="Close comparison" title="Close (Esc)"></button>
+        </div>
+      </div>
+
+      <div class="compare-scroll">
+        <div class="compare-empty-state" id="compare-empty-state">
+          <p>Click or search up to 3 places and tap <strong>Compare</strong> to view their monthly production side by side.</p>
+          <button type="button" class="btn-draw-roof hidden" id="btn-pin-current-from-cmp">Pin selected site</button>
+        </div>
+
+        <div class="compare-places-grid hidden" id="compare-places-grid"></div>
+
+        <div class="compare-chart-wrap hidden" id="compare-chart-wrap">
+          <div class="compare-chart-box">
+            <canvas id="compare-chart"></canvas>
+          </div>
+        </div>
+      </div>
+    </aside>
   </main>
 
   <!-- ── Toast Container ───────────────────────────────────────────── -->
@@ -802,18 +890,19 @@
     crossorigin="anonymous"
   ></script>
 
-  <script src="/static/js/icons.js?v=5"></script>
-  <script src="/static/js/layers.js?v=5"></script>
+  <script src="/static/js/icons.js?v=8"></script>
+  <script src="/static/js/layers.js?v=8"></script>
   <script src="/static/js/gazetteer.js"></script>
   <script src="/static/js/search.js?v=2"></script>
   <script src="/static/js/terminator.js"></script>
   <script src="/static/js/usenergy.js?v=6"></script>
-  <script src="/static/js/heatmap.js?v=5"></script>
+  <script src="/static/js/heatmap.js?v=8"></script>
   <script src="/static/js/timeline.js"></script>
   <script src="/static/js/chart.js"></script>
+  <script src="/static/js/compare.js?v=8"></script>
   <script src="/static/js/roof.js?v=4"></script>
   <script src="/static/js/suntab.js"></script>
-  <script src="/static/js/map.js?v=7"></script>
+  <script src="/static/js/map.js?v=8"></script>
 
 </body>
 </html>

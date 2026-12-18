@@ -7,6 +7,7 @@ across 12 monthly climatologies for:
   - irradiance : All-sky surface shortwave downward irradiance (kWh/m^2/day)
   - cloud      : Total cloud cover (%)
   - temp       : 2-meter air temperature (deg C)
+  - snow       : Average snow depth (cm)
 
 Data Sources
 ------------
@@ -110,6 +111,7 @@ def _build_payload(
     irr_grid: list[list[float]],
     cloud_grid: list[list[float]],
     temp_grid: list[list[float]],
+    snow_grid: list[list[float]],
     source_note: str,
 ) -> dict[str, Any]:
     """Assemble the final 12-month x grid-cells JSON structure."""
@@ -121,7 +123,8 @@ def _build_payload(
             irr = round(float(irr_grid[m_idx][c_idx]), 2)
             cld = round(max(0.0, min(100.0, float(cloud_grid[m_idx][c_idx]))), 1)
             tmp = round(float(temp_grid[m_idx][c_idx]), 1)
-            cells.append([irr, cld, tmp])
+            sno = round(max(0.0, float(snow_grid[m_idx][c_idx])), 1)
+            cells.append([irr, cld, tmp, sno])
         months_out.append({
             "month": m_idx + 1,
             "name": MONTH_NAMES[m_idx],
@@ -140,11 +143,12 @@ def _build_payload(
             "rows": len(TARGET_LATS),
             "cols": len(TARGET_LONS),
             "months": [k.title() for k in MONTH_KEYS],
-            "fields": ["irradiance", "cloud", "temp"],
+            "fields": ["irradiance", "cloud", "temp", "snow"],
             "units": {
                 "irradiance": "kWh/m²/day",
                 "cloud": "%",
                 "temp": "°C",
+                "snow": "cm",
             },
         },
         "months": months_out,
@@ -166,10 +170,12 @@ def _print_summary(payload: dict[str, Any]) -> None:
     all_irr = [c[0] for m in payload["months"] for c in m["cells"]]
     all_cld = [c[1] for m in payload["months"] for c in m["cells"]]
     all_tmp = [c[2] for m in payload["months"] for c in m["cells"]]
+    all_sno = [c[3] for m in payload["months"] for c in m["cells"]]
     print("\nSummary statistics across 12 months x 15,300 cells:")
     print(f"  Irradiance : {min(all_irr):.2f} .. {max(all_irr):.2f} kWh/m2/day")
     print(f"  Cloud Cover: {min(all_cld):.1f} .. {max(all_cld):.1f} %")
     print(f"  Temperature: {min(all_tmp):.1f} .. {max(all_tmp):.1f} deg C")
+    print(f"  Snow Depth : {min(all_sno):.1f} .. {max(all_sno):.1f} cm")
     print("  Samples (Jun / Dec):")
     for label, lat, lon in [
         ("Phoenix, US", 33.4, -112.1),
@@ -301,6 +307,7 @@ def build_from_s3(delay: float, workers: int) -> dict[str, Any]:
     syn_lats, syn_lons, sw_wm2 = _fetch_zarr_variable(SYN_ZARR_URL, "ALLSKY_SFC_SW_DWN", delay, workers)
     _, _, cld = _fetch_zarr_variable(SYN_ZARR_URL, "CLOUD_AMT", delay, workers)
     mer_lats, mer_lons, t2m = _fetch_zarr_variable(MERRA_ZARR_URL, "T2M", delay, workers)
+    _, _, snodp = _fetch_zarr_variable(MERRA_ZARR_URL, "SNODP", delay, workers)
 
     # Convert irradiance W/m^2 -> kWh/m^2/day
     sw_kwh = sw_wm2 * 0.024
@@ -319,6 +326,7 @@ def build_from_s3(delay: float, workers: int) -> dict[str, Any]:
     irr_months: list[list[float]] = []
     cld_months: list[list[float]] = []
     tmp_months: list[list[float]] = []
+    sno_months: list[list[float]] = []
 
     for m in range(12):
         sw_stack = np.stack([
@@ -340,6 +348,8 @@ def build_from_s3(delay: float, workers: int) -> dict[str, Any]:
         cld_cnt = np.sum(~np.isnan(cld_stack), axis=0)
         cld_2d = np.where(cld_cnt > 0, np.nansum(cld_stack, axis=0) / np.maximum(cld_cnt, 1), np.nan)
         tmp_2d = t2m[m][np.ix_(mer_r_idx, mer_c_idx)]
+        # SNODP is NaN over oceans -> zero out rather than nearest-neighbor bleeding from land
+        sno_2d = np.nan_to_num(snodp[m][np.ix_(mer_r_idx, mer_c_idx)], nan=0.0)
 
         irr_2d = _fill_nans_nearest(irr_2d, fill_zero_if_polar=True, target_lats=TARGET_LATS)
         cld_2d = _fill_nans_nearest(cld_2d)
@@ -348,11 +358,13 @@ def build_from_s3(delay: float, workers: int) -> dict[str, Any]:
         irr_months.append(irr_2d.ravel().tolist())
         cld_months.append(cld_2d.ravel().tolist())
         tmp_months.append(tmp_2d.ravel().tolist())
+        sno_months.append(sno_2d.ravel().tolist())
 
     return _build_payload(
         irr_months,
         cld_months,
         tmp_months,
+        sno_months,
         "NASA POWER Climatology (CERES SYN1deg + MERRA-2 via AWS Open Data)",
     )
 
@@ -374,7 +386,7 @@ def build_from_api(delay: float, resume: bool) -> dict[str, Any]:
 
     lat_boxes = list(range(-80, 80, 10))
     lon_boxes = list(range(-180, 180, 10))
-    params_list = ["ALLSKY_SFC_SW_DWN", "CLOUD_AMT", "T2M"]
+    params_list = ["ALLSKY_SFC_SW_DWN", "CLOUD_AMT", "T2M", "SNODP"]
 
     total_reqs = len(lat_boxes) * len(lon_boxes) * len(params_list)
     req_num = 0
@@ -427,6 +439,7 @@ def build_from_api(delay: float, resume: bool) -> dict[str, Any]:
     irr_months = [[0.0] * (len(TARGET_LATS) * len(TARGET_LONS)) for _ in range(12)]
     cld_months = [[0.0] * (len(TARGET_LATS) * len(TARGET_LONS)) for _ in range(12)]
     tmp_months = [[0.0] * (len(TARGET_LATS) * len(TARGET_LONS)) for _ in range(12)]
+    sno_months = [[0.0] * (len(TARGET_LATS) * len(TARGET_LONS)) for _ in range(12)]
 
     # Flatten point dictionary
     flat: dict[str, dict[str, list[float]]] = {p: {} for p in params_list}
@@ -445,11 +458,13 @@ def build_from_api(delay: float, resume: bool) -> dict[str, Any]:
                 irr_months[m][idx] = flat["ALLSKY_SFC_SW_DWN"].get(key, [0.0] * 12)[m]
                 cld_months[m][idx] = flat["CLOUD_AMT"].get(key, [0.0] * 12)[m]
                 tmp_months[m][idx] = flat["T2M"].get(key, [0.0] * 12)[m]
+                sno_months[m][idx] = flat["SNODP"].get(key, [0.0] * 12)[m]
 
     return _build_payload(
         irr_months,
         cld_months,
         tmp_months,
+        sno_months,
         "NASA POWER Regional Climatology REST API",
     )
 

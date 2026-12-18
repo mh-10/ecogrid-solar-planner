@@ -194,6 +194,35 @@
   });
 
   AtlasLayers.register({
+    id: "snow",
+    fieldIndex: 5,
+    label: "Snow",
+    shortLabel: "Snow",
+    icon: "snowflake",
+    unit: "cm",
+    decimals: 1,
+    contourStep: 10.0,
+    tooltip: "Average monthly snow depth on the ground (NASA POWER MERRA-2).",
+    // Global 12-month dataset: min=0.0, p90=7.1, p95=26.8, p98=51.1, max=417.2
+    domain: [0.0, 50.0],
+    legendTicks: [
+      { value: 0,  label: "0 cm" },
+      { value: 12, label: "12" },
+      { value: 25, label: "25" },
+      { value: 38, label: "38" },
+      { value: 50, label: "50+" },
+    ],
+    // Cool midnight blue -> cobalt -> glacial blue -> icy frost -> crisp white
+    stops: [
+      [0.00, 18,  32,  64,  8],
+      [0.18, 36,  86,  168, 54],
+      [0.45, 78,  152, 224, 98],
+      [0.72, 156, 212, 248, 140],
+      [1.00, 238, 248, 255, 178],
+    ],
+  });
+
+  AtlasLayers.register({
     id: "price",
     fieldIndex: 3,
     usOnly: true,

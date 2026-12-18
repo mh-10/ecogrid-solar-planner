@@ -4,6 +4,7 @@ Generates `data/solar-grid.json` — a precomputed 2-degree global monthly clima
 - **Solar Irradiance** (`kWh/m²/day`) — NASA POWER CERES SYN1deg `ALLSKY_SFC_SW_DWN`
 - **Cloud Cover** (`%`) — NASA POWER CERES SYN1deg `CLOUD_AMT`
 - **Average Temperature** (`°C`) — NASA POWER MERRA-2 `T2M`
+- **Snow Depth** (`cm`) — NASA POWER MERRA-2 `SNODP`
 
 The frontend loads `/data/solar-grid.json` once on startup and never hits an external API while hovering, zooming, scrubbing months, or switching layers.
 

@@ -23,8 +23,8 @@
   const TEX_LON_MAX = 180.0;
 
   // Encoding bounds for WebGL1 RGBA8 fallback (WebGL2 uses exact RGBA16F floats)
-  const ENCODE_MIN  = [0.0, 0.0, -70.0];
-  const ENCODE_SPAN = [12.0, 100.0, 115.0];
+  const ENCODE_MIN  = [0.0, 0.0, -70.0, 0.0];
+  const ENCODE_SPAN = [12.0, 100.0, 115.0, 65.0];
 
   function mercatorY(latDeg) {
     const rad = (latDeg * Math.PI) / 180;
@@ -78,11 +78,15 @@
     uniform float u_usReady;
 
     float pickField(vec4 sampleVec, int fieldIdx) {
-      float raw = (fieldIdx == 0) ? sampleVec.r : (fieldIdx == 1 ? sampleVec.g : sampleVec.b);
+      float raw = (fieldIdx == 0) ? sampleVec.r
+                : (fieldIdx == 1) ? sampleVec.g
+                : (fieldIdx == 2) ? sampleVec.b
+                : sampleVec.a;
       if (u_isFloatTex < 0.5) {
         if (fieldIdx == 0) return raw * 12.0;
         if (fieldIdx == 1) return raw * 100.0;
-        return raw * 115.0 - 70.0;
+        if (fieldIdx == 2) return raw * 115.0 - 70.0;
+        return raw * 65.0;
       }
       return raw;
     }
@@ -122,7 +126,7 @@
     }
 
     vec4 evalAnyLayer(float lonDeg, float latDeg, vec4 sA, vec4 sB, int fieldIdx, vec2 domain, sampler2D lut) {
-      if (fieldIdx >= 3) {
+      if (fieldIdx == 3 || fieldIdx == 4) {
         return evalUsStateColor(lonDeg, latDeg, fieldIdx, domain, lut);
       }
       float val = evalScalar(sA, sB, fieldIdx);
@@ -149,7 +153,7 @@
       }
 
       // Subtle anti-aliased isoline contours on continuous global layers
-      if (u_activeField < 3 && u_showContours > 0.5 && u_contourStep > 0.001) {
+      if (u_activeField != 3 && u_activeField != 4 && u_showContours > 0.5 && u_contourStep > 0.001) {
         float valActive = evalScalar(sA, sB, u_activeField);
         float scaled = valActive / u_contourStep;
         float distToLine = abs(fract(scaled - 0.5) - 0.5) / max(1e-5, fwidth(scaled));
@@ -199,17 +203,21 @@
     uniform float u_usReady;
 
     float pickField(vec4 sampleVec, int fieldIdx) {
-      float raw = (fieldIdx == 0) ? sampleVec.r : (fieldIdx == 1 ? sampleVec.g : sampleVec.b);
+      float raw = (fieldIdx == 0) ? sampleVec.r
+                : (fieldIdx == 1) ? sampleVec.g
+                : (fieldIdx == 2) ? sampleVec.b
+                : sampleVec.a;
       if (u_isFloatTex < 0.5) {
         if (fieldIdx == 0) return raw * 12.0;
         if (fieldIdx == 1) return raw * 100.0;
-        return raw * 115.0 - 70.0;
+        if (fieldIdx == 2) return raw * 115.0 - 70.0;
+        return raw * 65.0;
       }
       return raw;
     }
 
     vec4 evalLayer(float lonDeg, float latDeg, vec4 sA, vec4 sB, int fieldIdx, vec2 domain, sampler2D lut) {
-      if (fieldIdx >= 3) {
+      if (fieldIdx == 3 || fieldIdx == 4) {
         if (u_usReady < 0.5) return vec4(0.0);
         float usU = (lonDeg + 180.0) / 116.0;
         float usV = (72.0 - latDeg) / 55.0;
@@ -553,7 +561,7 @@
      */
     getPercentileRank(fieldIndex, value, monthFloat = this._monthFloat) {
       if (value === null || value === undefined || Number.isNaN(value)) return null;
-      if (fieldIndex >= 3) {
+      if (fieldIndex === 3 || fieldIndex === 4) {
         if (!this._usEnergy || !this._usEnergy.isReady()) return null;
         const states = Object.values(this._usEnergy.getSummary().states || {});
         if (states.length === 0) return null;
@@ -562,8 +570,12 @@
         return Math.round((below / Math.max(1, states.length - 1)) * 100);
       }
       if (!this._sortedMonthly) return null;
+      const gridIdx = fieldIndex === 5 ? 3 : fieldIndex;
+      const sortedList = this._sortedMonthly[gridIdx];
+      if (!sortedList) return null;
       const mIdx = Math.round(monthFloat) % 12;
-      const sorted = this._sortedMonthly[fieldIndex][mIdx];
+      const sorted = sortedList[mIdx];
+      if (gridIdx === 3 && value < 0.05) return 0;
       let lo = 0;
       let hi = sorted.length;
       while (lo < hi) {
@@ -653,6 +665,7 @@
       const fIrr = this._fields[0][monthIdx];
       const fCld = this._fields[1][monthIdx];
       const fTmp = this._fields[2][monthIdx];
+      const fSno = this._fields[3] ? this._fields[3][monthIdx] : null;
 
       const useFloat = this._useFloatTex;
       const pixels = useFloat
@@ -662,6 +675,7 @@
       const invSpan0 = 255 / ENCODE_SPAN[0];
       const invSpan1 = 255 / ENCODE_SPAN[1];
       const invSpan2 = 255 / ENCODE_SPAN[2];
+      const invSpan3 = 255 / ENCODE_SPAN[3];
 
       let out = 0;
       for (let y = 0; y < TEX_H; y++) {
@@ -705,19 +719,27 @@
             wy2 * (wx0 * fTmp[r2 + c0] + wx1 * fTmp[r2 + c1] + wx2 * fTmp[r2 + c2] + wx3 * fTmp[r2 + c3]) +
             wy3 * (wx0 * fTmp[r3 + c0] + wx1 * fTmp[r3 + c1] + wx2 * fTmp[r3 + c2] + wx3 * fTmp[r3 + c3]);
 
+          const sno = fSno
+            ? wy0 * (wx0 * fSno[r0 + c0] + wx1 * fSno[r0 + c1] + wx2 * fSno[r0 + c2] + wx3 * fSno[r0 + c3]) +
+              wy1 * (wx0 * fSno[r1 + c0] + wx1 * fSno[r1 + c1] + wx2 * fSno[r1 + c2] + wx3 * fSno[r1 + c3]) +
+              wy2 * (wx0 * fSno[r2 + c0] + wx1 * fSno[r2 + c1] + wx2 * fSno[r2 + c2] + wx3 * fSno[r2 + c3]) +
+              wy3 * (wx0 * fSno[r3 + c0] + wx1 * fSno[r3 + c1] + wx2 * fSno[r3 + c2] + wx3 * fSno[r3 + c3])
+            : 0.0;
+
           const irrClamped = irr < 0 ? 0 : irr;
           const cldClamped = cld < 0 ? 0 : cld > 100 ? 100 : cld;
+          const snoClamped = sno < 0 ? 0 : sno;
 
           if (useFloat) {
             pixels[out]     = irrClamped;
             pixels[out + 1] = cldClamped;
             pixels[out + 2] = tmp;
-            pixels[out + 3] = 1.0;
+            pixels[out + 3] = snoClamped;
           } else {
             pixels[out]     = Math.max(0, Math.min(255, Math.round((irrClamped - ENCODE_MIN[0]) * invSpan0)));
             pixels[out + 1] = Math.max(0, Math.min(255, Math.round((cldClamped - ENCODE_MIN[1]) * invSpan1)));
             pixels[out + 2] = Math.max(0, Math.min(255, Math.round((tmp - ENCODE_MIN[2]) * invSpan2)));
-            pixels[out + 3] = 255;
+            pixels[out + 3] = Math.max(0, Math.min(255, Math.round((snoClamped - ENCODE_MIN[3]) * invSpan3)));
           }
           out += 4;
         }
@@ -902,13 +924,14 @@
     }
 
     sampleFieldAt(lat, lon, fieldIndex, monthFloat = this._monthFloat) {
-      if (fieldIndex >= 3) {
+      if (fieldIndex === 3 || fieldIndex === 4) {
         if (!this._usEnergy || !this._usEnergy.isReady()) return null;
         const st = this._usEnergy.lookupAt(lat, lon);
         if (!st) return null;
         return fieldIndex === 3 ? st.price_cents : st.clean_pct;
       }
       if (!this._ready) return null;
+      const gridIdx = fieldIndex === 5 ? 3 : fieldIndex;
       const meta = this._gridMeta;
       const step = meta.resolution_deg;
       const rows = meta.rows;
@@ -932,8 +955,10 @@
       const m1 = (m0 + 1) % 12;
       const tm = monthFloat - Math.floor(monthFloat);
 
-      const arr0 = this._fields[fieldIndex][m0];
-      const arr1 = this._fields[fieldIndex][m1];
+      const monthArr = this._fields[gridIdx];
+      if (!monthArr) return null;
+      const arr0 = monthArr[m0];
+      const arr1 = monthArr[m1];
 
       const i00 = r0 * cols + c0;
       const i01 = r0 * cols + c1;
@@ -959,6 +984,7 @@
         irradiance: this.sampleFieldAt(lat, lon, 0),
         cloud: this.sampleFieldAt(lat, lon, 1),
         temp: this.sampleFieldAt(lat, lon, 2),
+        snow: this.sampleFieldAt(lat, lon, 5),
       };
     }
   }
