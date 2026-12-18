@@ -49,33 +49,38 @@ Explore global sunshine, cloud cover, temperature, snow depth, and US electricit
 | **Savings, Payback & CO₂** | For US sites, view an `85%–100%` EIA residential savings range, custom rate override, 7-source state grid mix, and collapsible **Payback & 25-yr outlook**; view **Estimated CO₂ avoided** globally. |
 | **Unit Toggle (`°C` / `°F`)** | Switch seamlessly between Metric (`°C`, `cm`, `m²`) and US Customary (`°F`, `in`, `ft²`) across legends, hover readouts, roof footprints, and carbon equivalents. |
 | **Compare Places & Exports** | Pin up to 3 places for side-by-side 12-month bars (defaulting to per-kW yield), annual totals, best/worst months, and one-click **CSV** downloads for single sites and comparisons. |
-| **Saved Locations & Links** | Sync URL parameters (`layer`, `m`, `u`, `lat`, `lon`, `kw`, `tilt`, `az`) with **Copy link**, and persist saved places across SQLite + client `localStorage` with JSON export and import. |
+| **Saved Locations & Links** | Sync URL parameters (`layer`, `m`, `u`, `lat`, `lon`, `kw`, `tilt`, `az`) with **Copy link**, and persist saved places across SQLite and browser `localStorage` with JSON export and import. |
 
 ---
 
 ## Screenshots
 
-### Site Estimate, Compare Places & Mobile Sheet
+### Site Estimate Card & Mobile Experience
 
+<div align="center">
 <table>
   <tr>
-    <td width="38%" align="center">
-      <img src="docs/screenshots/panel.png" alt="Phoenix site solar analysis panel on desktop" />
+    <td width="50%" align="center" valign="top">
+      <img src="docs/screenshots/panel.png" alt="Phoenix site estimate card" width="310" />
       <br />
-      <sub><strong>Site Estimate Panel</strong> — Phoenix, AZ (<code>7,147 kWh/year</code>, Sun Score <code>90</code>, roof drawing, and US savings).</sub>
+      <sub><strong>Site Estimate Card</strong> — Phoenix, AZ (<code>7,147 kWh/year</code>, Sun Score <code>90</code>, roof drawing, US savings &amp; grid mix, CO₂ avoided, orientation, and 12-month chart).</sub>
     </td>
-    <td width="38%" align="center">
-      <img src="docs/screenshots/compare.png" alt="Phoenix vs Denver side-by-side solar comparison card" />
+    <td width="50%" align="center" valign="top">
+      <img src="docs/screenshots/mobile.png" alt="Expanded mobile bottom sheet view at 390px" width="300" />
       <br />
-      <sub><strong>Compare Places</strong> — Phoenix vs. Denver per-kW monthly bars, extrema, and CSV export.</sub>
-    </td>
-    <td width="24%" align="center">
-      <img src="docs/screenshots/mobile.png" alt="Mobile bottom sheet view at 390px" />
-      <br />
-      <sub><strong>Mobile View (390px)</strong> — Responsive sheet keeping the map pin and controls accessible.</sub>
+      <sub><strong>Mobile Bottom Sheet (390px)</strong> — Expandable site sheet keeping the map pin and controls accessible.</sub>
     </td>
   </tr>
 </table>
+</div>
+
+### Compare Places
+
+<div align="center">
+  <img src="docs/screenshots/compare.png" alt="Phoenix vs Denver side-by-side solar comparison card" width="540" />
+  <br />
+  <sub><strong>Compare Places</strong> — Phoenix vs. Denver per-kW monthly bars, annual totals, best/worst months, and CSV export.</sub>
+</div>
 
 ### Global Climate Layers
 
@@ -117,7 +122,7 @@ In the browser, `SolarHeatmapLayer` packs all four monthly fields into `1440 × 
 ```mermaid
 flowchart LR
     NP["NASA POWER & U.S. EIA<br/>(Precomputed by Python scripts)"] -->|Static JSON| GPU["MapLibre GL WebGL Shader<br/>Bicubic Textures & Instant Hover"]
-    USER["Click / Search / Roof Polygon"] -->|GET /api/solar-data & /api/geocode| FLASK["Flask Backend<br/>(Server-side API keys & /healthz)"]
+    USER["Click / Search / Roof Polygon"] -->|GET /api/solar-data & /api/geocode| FLASK["Flask Backend<br/>(Server-side API keys)"]
     FLASK -->|Live query| EXT["NREL PVWatts v8 & Nominatim"]
     FLASK -.->|Fallback if unreachable| MOCK["Local Solar Simulator"]
     USER -->|Client-side| LOCAL["SunCalc, Turf.js, EcoEconomics & Compare"]
@@ -144,10 +149,10 @@ flowchart LR
 
 | Layer | Technology |
 | :--- | :--- |
-| **Backend** | Python, Flask 3, Flask-CORS, Gunicorn, SQLite, `requests`, `python-dotenv`, `/healthz` keep-alive route |
+| **Backend** | Python, Flask 3, Flask-CORS, Gunicorn, SQLite, `requests`, `python-dotenv` |
 | **Mapping & Geometry** | MapLibre GL JS `4.7.1`, custom WebGL2 / WebGL1 fragment shader (`SolarHeatmapLayer`), native roof editor (`EcoRoofTool`), Turf.js `7` |
 | **Charts, Astronomy & Client State** | Chart.js `4.4.3`, SunCalc `1.9.0`, `EcoUnits`, `EcoEconomics`, `EcoCompare`, `EcoSavedStore` (`localStorage` + CSV/JSON exports), `Sora` & `Inter` typography |
-| **Hosting & Analytics** | Render (auto-deployed from `main`, UptimeRobot ping on `/healthz`) + optional Cloudflare Web Analytics (`CF_ANALYTICS_TOKEN`) |
+| **Deployment** | Render (auto-deployed from GitHub `main`) |
 
 ---
 
@@ -163,4 +168,4 @@ Planned additions (not yet built):
 ## Notes
 
 - **Approximate estimates:** PVWatts outputs assume residential fixed array defaults (14% losses, adjustable tilt/azimuth), and savings/payback figures are conservative rough ranges (`85%–100%` offset) rather than engineering quotes.
-- **Cold-start behavior:** Free-tier Render hosts sleep after inactivity unless pinged on `/healthz`; on an unmonitored instance, the first wake-up may take ~20–40 seconds (reflected by the **Waking up** status pill).
+- **Free-tier hosting:** The live demo runs on Render and may take a moment to wake up after periods of inactivity (indicated by the **Waking up** status pill).
