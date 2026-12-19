@@ -1834,13 +1834,10 @@ function placeMarker(lat, lon, annualKwh) {
   if (_activeMarker) _activeMarker.remove();
 
   const el = document.createElement("div");
-  el.style.cssText = `
-    width: 16px; height: 16px; border-radius: 50%;
-    background: #FFB84D;
-    border: 2.5px solid #080A12;
-    box-shadow: 0 0 0 4px rgba(255,184,77,0.28), 0 0 14px rgba(255,184,77,0.75);
-    cursor: pointer;
-  `;
+  el.className = "eco-pin-marker";
+  const ring = document.createElement("span");
+  ring.className = "eco-pin-ring";
+  el.appendChild(ring);
 
   const coordsText = window.EcoGazetteer
     ? window.EcoGazetteer.formatCoords(lat, lon)
@@ -1865,6 +1862,39 @@ function placeMarker(lat, lon, annualKwh) {
 /* ============================================================
    Save / Load / Delete Saved Locations
    ============================================================ */
+let _lastSavedName = null;
+
+function triggerSavedPulse() {
+  const badge = document.getElementById("saved-count-pill");
+  const toggleBtn = document.getElementById("btn-saved-toggle");
+  if (badge) {
+    badge.classList.remove("badge-pop");
+    void badge.offsetWidth;
+    badge.classList.add("badge-pop");
+  }
+  if (toggleBtn) {
+    toggleBtn.classList.remove("save-ping");
+    void toggleBtn.offsetWidth;
+    toggleBtn.classList.add("save-ping");
+    setTimeout(() => toggleBtn.classList.remove("save-ping"), 620);
+  }
+}
+
+function flashSaveButtonSuccess() {
+  const saveBtn = document.getElementById("btn-save");
+  if (!saveBtn) return;
+  const ico = document.getElementById("save-btn-icon");
+  const labelSpan = saveBtn.querySelector("span:last-child");
+  saveBtn.classList.add("saved-flash");
+  if (ico && window.EcoIcons) ico.innerHTML = window.EcoIcons.svg("check", 14);
+  if (labelSpan) labelSpan.textContent = "Saved";
+  setTimeout(() => {
+    saveBtn.classList.remove("saved-flash");
+    if (ico && window.EcoIcons) ico.innerHTML = window.EcoIcons.svg("save", 14);
+    if (labelSpan) labelSpan.textContent = "Save";
+  }, 1350);
+}
+
 async function saveLocation() {
   if (_selectedLat === null || _selectedLon === null) return;
 
@@ -1896,6 +1926,9 @@ async function saveLocation() {
           solradAnnual: _latestSolrad,
         }
       );
+      _lastSavedName = entry.name;
+      flashSaveButtonSuccess();
+      triggerSavedPulse();
       showToast(
         localOnly ? `Saved "${entry.name}" locally` : `Saved "${entry.name}"`,
         "success"
@@ -1914,6 +1947,9 @@ async function saveLocation() {
     if (!res.ok) throw new Error(`Server error ${res.status}`);
     const saved = await res.json();
 
+    _lastSavedName = saved.name;
+    flashSaveButtonSuccess();
+    triggerSavedPulse();
     showToast(`Saved "${saved.name}"`, "success");
     nameInput.value = "";
     loadSavedLocations();
@@ -1939,7 +1975,8 @@ function renderSavedLocationsList(locations) {
   }
 
   listEl.innerHTML = "";
-  locations.forEach((loc) => renderSavedItem(loc, listEl));
+  locations.forEach((loc, idx) => renderSavedItem(loc, listEl, idx));
+  _lastSavedName = null;
 }
 
 async function loadSavedLocations() {
@@ -1971,9 +2008,13 @@ async function loadSavedLocations() {
   }
 }
 
-function renderSavedItem(loc, container) {
+function renderSavedItem(loc, container, idx = 0) {
   const item = document.createElement("div");
   item.className = "saved-item";
+  if (_lastSavedName && idx === 0 && loc.name === _lastSavedName) {
+    item.classList.add("just-saved");
+  }
+  item.style.setProperty("--item-idx", String(Math.min(idx, 8)));
   item.dataset.id = loc.id;
 
   const kwh = loc.annual_kwh ? `${Math.round(loc.annual_kwh).toLocaleString()} kWh/yr` : "—";
@@ -2002,7 +2043,17 @@ function renderSavedItem(loc, container) {
 
   item.querySelector(".btn-delete").addEventListener("click", async (e) => {
     e.stopPropagation();
+    const delBtn = e.currentTarget;
+    delBtn.disabled = true;
+    item.classList.add("removing");
+    await new Promise((r) => setTimeout(r, 220));
     await deleteLocation(loc);
+    const badge = document.getElementById("saved-count-pill");
+    if (badge) {
+      badge.classList.remove("badge-pop");
+      void badge.offsetWidth;
+      badge.classList.add("badge-pop");
+    }
   });
 
   container.appendChild(item);
@@ -2038,7 +2089,8 @@ async function jumpToLocation(loc) {
     padding: isMobile
       ? { top: 80, bottom: Math.round(window.innerHeight * 0.34), left: 24, right: 64 }
       : { top: 80, bottom: Math.round(window.innerHeight * 0.25), left: 40, right: 440 },
-    duration: 750,
+    curve: 1.4,
+    duration: 1100,
     essential: true,
   });
 
@@ -2154,8 +2206,9 @@ function showToast(message, type = "info") {
   container.appendChild(toast);
 
   setTimeout(() => {
-    toast.style.transition = "opacity 0.25s ease";
+    toast.style.transition = "opacity 0.25s ease, transform 0.25s ease";
     toast.style.opacity = "0";
+    toast.style.transform = "translateY(8px) scale(0.97)";
     setTimeout(() => toast.remove(), 260);
   }, 3000);
 }
