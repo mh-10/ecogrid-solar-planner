@@ -198,8 +198,8 @@ async function buildQuietBaseStyle() {
       source: "openmaptiles",
       "source-layer": "water",
       paint: {
-        "line-color": "rgba(255, 255, 255, 0.22)",
-        "line-width": ["interpolate", ["linear"], ["zoom"], 1, 0.6, 6, 1.0, 12, 1.2],
+        "line-color": "rgba(215, 228, 255, 0.28)",
+        "line-width": ["interpolate", ["linear"], ["zoom"], 1, 0.7, 6, 1.0, 12, 1.2],
       },
     };
     if (insertAt !== -1) {
@@ -212,17 +212,17 @@ async function buildQuietBaseStyle() {
       ...style,
       projection: { type: _isGlobeProjection ? "globe" : "mercator" },
       sky: {
-        "sky-color": "#05070e",
-        "horizon-color": "#1a2848",
-        "fog-color": "#0a1020",
-        "sky-horizon-blend": 0.58,
+        "sky-color": "rgba(4, 7, 16, 0)",
+        "horizon-color": "#4f8eff",
+        "fog-color": "#1a3c85",
+        "sky-horizon-blend": 0.42,
         "atmosphere-blend": [
           "interpolate",
           ["linear"],
           ["zoom"],
-          0, 0.85,
-          4.5, 0.72,
-          6.8, 0,
+          0, 1,
+          5.2, 0.95,
+          7.2, 0,
         ],
       },
     };
@@ -274,10 +274,12 @@ async function initAtlas() {
       : _map.getLayer("boundary_state")
       ? "boundary_state"
       : undefined;
+    initGraticuleLayer(beforeId);
     _map.addLayer(_heatmap, beforeId);
     initTerminatorLayers(beforeId);
     initUsStateLinesLayer();
     if (_roofTool) _roofTool.initOnMapLoad();
+    initIdleGlobeSpin();
   });
 
   if (window.EcoRoofTool) {
@@ -537,6 +539,100 @@ function initSavedPopover() {
   });
 }
 
+function initGraticuleLayer(beforeId) {
+  if (!_map || _map.getSource("ecogrid-graticule")) return;
+  const features = [];
+  for (let lon = -180; lon < 180; lon += 15) {
+    const coords = [];
+    for (let lat = -85; lat <= 85; lat += 5) coords.push([lon, lat]);
+    features.push({
+      type: "Feature",
+      properties: { major: lon % 90 === 0 ? 1 : 0 },
+      geometry: { type: "LineString", coordinates: coords },
+    });
+  }
+  for (let lat = -75; lat <= 75; lat += 15) {
+    const coords = [];
+    for (let lon = -180; lon <= 180; lon += 5) coords.push([lon, lat]);
+    features.push({
+      type: "Feature",
+      properties: { major: lat === 0 ? 1 : 0 },
+      geometry: { type: "LineString", coordinates: coords },
+    });
+  }
+  _map.addSource("ecogrid-graticule", {
+    type: "geojson",
+    data: { type: "FeatureCollection", features },
+  });
+  _map.addLayer(
+    {
+      id: "ecogrid-graticule-lines",
+      type: "line",
+      source: "ecogrid-graticule",
+      paint: {
+        "line-color": [
+          "case",
+          ["==", ["get", "major"], 1],
+          "rgba(255, 184, 77, 0.12)",
+          "rgba(190, 214, 255, 0.065)",
+        ],
+        "line-width": ["case", ["==", ["get", "major"], 1], 0.9, 0.6],
+        "line-opacity": ["interpolate", ["linear"], ["zoom"], 1.0, 1.0, 4.5, 0.5, 5.8, 0.0],
+      },
+    },
+    beforeId
+  );
+}
+
+function initIdleGlobeSpin() {
+  if (!_map) return;
+  const reducedMotion =
+    window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (reducedMotion || window.location.search.includes("lat=")) return;
+
+  let spinning = true;
+  let rafId = null;
+  let lastT = performance.now();
+
+  const stopSpin = () => {
+    if (!spinning) return;
+    spinning = false;
+    if (rafId) cancelAnimationFrame(rafId);
+    rafId = null;
+  };
+
+  ["mousedown", "touchstart", "wheel", "dragstart", "click"].forEach((ev) => {
+    _map.on(ev, stopSpin);
+  });
+  const searchIn = document.getElementById("place-search-input");
+  if (searchIn) searchIn.addEventListener("focus", stopSpin);
+
+  const step = (now) => {
+    if (!spinning || !_map) return;
+    const dt = Math.min(0.05, (now - lastT) / 1000);
+    lastT = now;
+    if (
+      _isGlobeProjection &&
+      _heatmap &&
+      _heatmap.isReady() &&
+      _map.loaded() &&
+      !_hoverActive &&
+      _map.getZoom() < 3.6 &&
+      !document.body.classList.contains("card-open")
+    ) {
+      const c = _map.getCenter();
+      _map.setCenter([c.lng + 3.0 * dt, c.lat]);
+    }
+    rafId = requestAnimationFrame(step);
+  };
+  setTimeout(() => {
+    if (spinning) {
+      lastT = performance.now();
+      rafId = requestAnimationFrame(step);
+    }
+  }, 900);
+}
+
 /* ============================================================
    Live Day/Night Terminator (OFF by default)
    ============================================================ */
@@ -557,7 +653,7 @@ function initTerminatorLayers(beforeId) {
       source: "ecogrid-terminator",
       layout: { visibility: initialVis },
       filter: ["==", ["get", "kind"], "night"],
-      paint: { "fill-color": "#020510", "fill-opacity": 0.40 },
+      paint: { "fill-color": "#02040d", "fill-opacity": 0.48 },
     },
     beforeId
   );
@@ -569,7 +665,7 @@ function initTerminatorLayers(beforeId) {
       source: "ecogrid-terminator",
       layout: { visibility: initialVis },
       filter: ["==", ["get", "kind"], "twilight"],
-      paint: { "line-color": "rgba(255, 184, 77, 0.32)", "line-width": 1.35 },
+      paint: { "line-color": "rgba(255, 178, 72, 0.44)", "line-width": 1.6 },
     },
     beforeId
   );
@@ -581,10 +677,10 @@ function initTerminatorLayers(beforeId) {
     layout: { visibility: initialVis },
     filter: ["==", ["get", "kind"], "subsolar"],
     paint: {
-      "circle-radius": 18,
+      "circle-radius": 24,
       "circle-color": "#FFB84D",
-      "circle-opacity": 0.22,
-      "circle-blur": 0.85,
+      "circle-opacity": 0.28,
+      "circle-blur": 0.88,
     },
   });
 
@@ -1092,6 +1188,12 @@ function setCardOpen(open) {
     document.body.classList.remove("panel-collapsed");
   } else {
     document.body.classList.remove("sheet-expanded");
+    if (_map) {
+      _map.easeTo({
+        padding: { top: 0, bottom: 0, left: 0, right: 0 },
+        duration: 420,
+      });
+    }
   }
   const panel = document.getElementById("click-panel");
   if (panel) panel.setAttribute("aria-hidden", open ? "false" : "true");
@@ -1270,7 +1372,7 @@ async function selectPointOnMap(lat, lon, displayName, flyZoom = null, opts = {}
     window.EcoSunTab.update(lat, wrappedLng, activeMonth);
   }
 
-  // Gently pan/fly map so the glowing pin stays unobstructed above/left of the panel
+  // Gently pan/fly map so the glowing pin stays unobstructed without slamming the 3D globe sideways
   const isMobile = window.innerWidth <= 768;
   const padding = isMobile
     ? { top: 110, bottom: Math.round(window.innerHeight * 0.34), left: 24, right: 64 }
@@ -1284,6 +1386,25 @@ async function selectPointOnMap(lat, lon, displayName, flyZoom = null, opts = {}
       duration: 850,
       essential: true,
     });
+  } else if (_isGlobeProjection && _map.getZoom() < 4.2) {
+    const pt = _map.project([wrappedLng, lat]);
+    const hiddenByPanel = isMobile
+      ? pt.y > window.innerHeight * 0.66
+      : pt.x > window.innerWidth - 476 && pt.y > window.innerHeight * 0.34;
+    if (hiddenByPanel) {
+      _map.easeTo({
+        center: [wrappedLng, lat],
+        padding: isMobile
+          ? { top: 40, bottom: Math.round(window.innerHeight * 0.32), left: 0, right: 0 }
+          : { top: 20, bottom: 60, left: 0, right: 220 },
+        duration: 420,
+      });
+    } else {
+      _map.easeTo({
+        padding: { top: 0, bottom: 0, left: 0, right: 0 },
+        duration: 280,
+      });
+    }
   } else {
     _map.easeTo({
       center: [wrappedLng, lat],

@@ -122,7 +122,27 @@ summary:focus-visible,
   width: 100vw;
   height: 100vh;
   overflow: hidden;
-  background: radial-gradient(circle at 50% 48%, #0f162b 0%, #070a13 55%, #030409 100%);
+  background: radial-gradient(circle at 50% 48%, #101936 0%, #060914 54%, #020308 100%);
+}
+#atlas-shell::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0.55;
+  background-image:
+    radial-gradient(1px 1px at 12% 18%, rgba(244, 241, 234, 0.75) 50%, transparent 100%),
+    radial-gradient(1px 1px at 28% 72%, rgba(200, 220, 255, 0.65) 50%, transparent 100%),
+    radial-gradient(1.5px 1.5px at 41% 14%, rgba(255, 220, 175, 0.6) 50%, transparent 100%),
+    radial-gradient(1px 1px at 56% 84%, rgba(220, 235, 255, 0.6) 50%, transparent 100%),
+    radial-gradient(1px 1px at 74% 24%, rgba(244, 241, 234, 0.7) 50%, transparent 100%),
+    radial-gradient(1.5px 1.5px at 86% 64%, rgba(190, 215, 255, 0.65) 50%, transparent 100%),
+    radial-gradient(1px 1px at 19% 46%, rgba(255, 255, 255, 0.5) 50%, transparent 100%),
+    radial-gradient(1px 1px at 66% 12%, rgba(220, 235, 255, 0.55) 50%, transparent 100%),
+    radial-gradient(1px 1px at 91% 34%, rgba(244, 241, 234, 0.55) 50%, transparent 100%),
+    radial-gradient(1px 1px at 8% 86%, rgba(210, 228, 255, 0.6) 50%, transparent 100%);
+  background-size: 480px 420px;
 }
 
 #map {

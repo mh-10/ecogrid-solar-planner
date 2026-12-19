@@ -66,13 +66,14 @@
         ${define}
         in vec2 a_pos;
         uniform float u_worldOffsetX;
+        uniform float u_globeBlend;
         out vec2 v_merc;
         void main() {
           v_merc = a_pos;
           float py = a_pos.y;
-          if (u_projection_transition > 0.01) {
-            if (py <= 0.0001) py = mix(0.0, -1.2, u_projection_transition);
-            else if (py >= 0.9999) py = mix(1.0, 2.2, u_projection_transition);
+          if (u_globeBlend > 0.01) {
+            if (py <= 0.0001) py = mix(0.0, -1.2, u_globeBlend);
+            else if (py >= 0.9999) py = mix(1.0, 2.2, u_globeBlend);
           }
           gl_Position = projectTile(vec2(a_pos.x + u_worldOffsetX, py));
         }
@@ -83,13 +84,14 @@
       ${define}
       attribute vec2 a_pos;
       uniform float u_worldOffsetX;
+      uniform float u_globeBlend;
       varying vec2 v_merc;
       void main() {
         v_merc = a_pos;
         float py = a_pos.y;
-        if (u_projection_transition > 0.01) {
-          if (py <= 0.0001) py = mix(0.0, -1.2, u_projection_transition);
-          else if (py >= 0.9999) py = mix(1.0, 2.2, u_projection_transition);
+        if (u_globeBlend > 0.01) {
+          if (py <= 0.0001) py = mix(0.0, -1.2, u_globeBlend);
+          else if (py >= 0.9999) py = mix(1.0, 2.2, u_globeBlend);
         }
         gl_Position = projectTile(vec2(a_pos.x + u_worldOffsetX, py));
       }
@@ -122,6 +124,9 @@
     uniform float u_contourStep;
     uniform vec2  u_texelSize;
     uniform float u_usReady;
+    uniform float u_globeBlend;
+    uniform vec2  u_camRad;
+    uniform float u_zoom;
 
     float pickField(vec4 sampleVec, int fieldIdx) {
       float raw = (fieldIdx == 0) ? sampleVec.r
@@ -210,6 +215,19 @@
         }
       }
 
+      // 3D spherical Rayleigh Fresnel rim glow on the globe limb
+      if (u_globeBlend > 0.01) {
+        float latR = radians(latDeg);
+        float lonR = radians(lonDeg);
+        vec3 nP = vec3(cos(latR) * cos(lonR), cos(latR) * sin(lonR), sin(latR));
+        vec3 vCam = vec3(cos(u_camRad.y) * cos(u_camRad.x), cos(u_camRad.y) * sin(u_camRad.x), sin(u_camRad.y));
+        float ndotv = clamp(dot(nP, vCam), 0.0, 1.0);
+        float fresnel = pow(1.0 - ndotv, 2.5) * u_globeBlend * smoothstep(6.0, 2.3, u_zoom);
+        vec3 atmoColor = vec3(0.32, 0.62, 1.0);
+        col.rgb = mix(col.rgb, atmoColor, fresnel * 0.48);
+        col.a = clamp(col.a + fresnel * 0.50, 0.0, 0.94);
+      }
+
       if (col.a < 0.002) discard;
       fragColor = vec4(col.rgb * col.a, col.a);
     }
@@ -238,6 +256,9 @@
     uniform float u_contourStep;
     uniform vec2  u_texelSize;
     uniform float u_usReady;
+    uniform float u_globeBlend;
+    uniform vec2  u_camRad;
+    uniform float u_zoom;
 
     float pickField(vec4 sampleVec, int fieldIdx) {
       float raw = (fieldIdx == 0) ? sampleVec.r
@@ -300,6 +321,18 @@
       if (u_layerBlend < 0.999) {
         vec4 colPrev = evalLayer(lonDeg, latDeg, sA, sB, u_prevField, u_prevDomain, u_prevLut);
         col = mix(colPrev, col, u_layerBlend);
+      }
+
+      if (u_globeBlend > 0.01) {
+        float latR = radians(latDeg);
+        float lonR = radians(lonDeg);
+        vec3 nP = vec3(cos(latR) * cos(lonR), cos(latR) * sin(lonR), sin(latR));
+        vec3 vCam = vec3(cos(u_camRad.y) * cos(u_camRad.x), cos(u_camRad.y) * sin(u_camRad.x), sin(u_camRad.y));
+        float ndotv = clamp(dot(nP, vCam), 0.0, 1.0);
+        float fresnel = pow(1.0 - ndotv, 2.5) * u_globeBlend * smoothstep(6.0, 2.3, u_zoom);
+        vec3 atmoColor = vec3(0.32, 0.62, 1.0);
+        col.rgb = mix(col.rgb, atmoColor, fresnel * 0.48);
+        col.a = clamp(col.a + fresnel * 0.50, 0.0, 0.94);
       }
 
       if (col.a < 0.002) discard;
@@ -390,6 +423,9 @@
           projClip:     gl.getUniformLocation(prog, "u_projection_clipping_plane"),
           projTrans:    gl.getUniformLocation(prog, "u_projection_transition"),
           worldOffsetX: gl.getUniformLocation(prog, "u_worldOffsetX"),
+          globeBlend:   gl.getUniformLocation(prog, "u_globeBlend"),
+          camRad:       gl.getUniformLocation(prog, "u_camRad"),
+          zoom:         gl.getUniformLocation(prog, "u_zoom"),
           texA:         gl.getUniformLocation(prog, "u_texA"),
           texB:         gl.getUniformLocation(prog, "u_texB"),
           activeLut:    gl.getUniformLocation(prog, "u_activeLut"),
@@ -562,7 +598,16 @@
       if (uLoc.projMatrix) gl.uniformMatrix4fv(uLoc.projMatrix, false, proj.mainMatrix);
       if (uLoc.projFallback) gl.uniformMatrix4fv(uLoc.projFallback, false, proj.fallbackMatrix);
       if (uLoc.projClip && proj.clippingPlane) gl.uniform4fv(uLoc.projClip, proj.clippingPlane);
-      if (uLoc.projTrans) gl.uniform1f(uLoc.projTrans, proj.projectionTransition ?? 0.0);
+      const globeBlend = proj.projectionTransition ?? 0.0;
+      if (uLoc.projTrans) gl.uniform1f(uLoc.projTrans, globeBlend);
+      if (uLoc.globeBlend) gl.uniform1f(uLoc.globeBlend, globeBlend);
+      if (uLoc.camRad && this._map) {
+        const ctr = this._map.getCenter();
+        gl.uniform2f(uLoc.camRad, (ctr.lng * Math.PI) / 180, (ctr.lat * Math.PI) / 180);
+      }
+      if (uLoc.zoom && this._map) {
+        gl.uniform1f(uLoc.zoom, this._map.getZoom());
+      }
 
       gl.uniform1f(uLoc.monthBlend, this._displayedBlend);
       gl.uniform1f(uLoc.layerBlend, this._layerBlend);
