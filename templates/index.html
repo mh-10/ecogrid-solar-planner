@@ -14,15 +14,15 @@
     href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Sora:wght@400;500;600&display=swap"
   />
 
-  <!-- ── MapLibre GL CSS ───────────────────────────────────────────── -->
+  <!-- ── MapLibre GL v5 CSS (supports 3D Globe projection) ──────────── -->
   <link
     rel="stylesheet"
-    href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css"
+    href="https://unpkg.com/maplibre-gl@5.6.0/dist/maplibre-gl.css"
     crossorigin=""
   />
 
   <!-- ── App Styles ──────────────────────────────────────────────────── -->
-  <link rel="stylesheet" href="/static/css/style.css?v=10" />
+  <link rel="stylesheet" href="/static/css/style.css?v=11" />
 </head>
 <body>
 
@@ -234,6 +234,17 @@
             title="Isolines — Toggle value contour lines"
           >
             <span class="lens-circle" id="icon-contours"></span>
+          </button>
+
+          <button
+            type="button"
+            class="lens-btn lens-utility active"
+            id="btn-toggle-globe"
+            aria-pressed="true"
+            aria-label="Toggle 3D globe and flat map"
+            title="Projection: 3D Globe — click to switch to Flat Map"
+          >
+            <span class="lens-circle" id="icon-globe"></span>
           </button>
 
           <button
@@ -978,7 +989,7 @@
        SCRIPTS
        ================================================================ -->
   <script
-    src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"
+    src="https://unpkg.com/maplibre-gl@5.6.0/dist/maplibre-gl.js"
     crossorigin="anonymous"
   ></script>
 
@@ -997,22 +1008,22 @@
     crossorigin="anonymous"
   ></script>
 
-  <script src="/static/js/icons.js?v=9"></script>
+  <script src="/static/js/icons.js?v=11"></script>
   <script src="/static/js/units.js?v=9"></script>
   <script src="/static/js/economics.js?v=9"></script>
   <script src="/static/js/savedstore.js?v=9"></script>
   <script src="/static/js/layers.js?v=10"></script>
   <script src="/static/js/gazetteer.js"></script>
   <script src="/static/js/search.js?v=2"></script>
-  <script src="/static/js/terminator.js"></script>
+  <script src="/static/js/terminator.js?v=11"></script>
   <script src="/static/js/usenergy.js?v=6"></script>
-  <script src="/static/js/heatmap.js?v=10"></script>
+  <script src="/static/js/heatmap.js?v=11"></script>
   <script src="/static/js/timeline.js"></script>
   <script src="/static/js/chart.js"></script>
   <script src="/static/js/compare.js?v=9"></script>
-  <script src="/static/js/roof.js?v=9"></script>
+  <script src="/static/js/roof.js?v=11"></script>
   <script src="/static/js/suntab.js"></script>
-  <script src="/static/js/map.js?v=9"></script>
+  <script src="/static/js/map.js?v=11"></script>
 
   {% if cf_analytics_token %}
   <!-- ── Cloudflare Web Analytics (enabled via CF_ANALYTICS_TOKEN env var) ── -->

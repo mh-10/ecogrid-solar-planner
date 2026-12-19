@@ -791,6 +791,8 @@
         this.map.flyTo({
           center: [pin.lon, pin.lat],
           zoom: Math.max(this.map.getZoom(), 18.6),
+          pitch: 0,
+          bearing: 0,
           padding: isMobile
             ? { top: 112, bottom: Math.round(window.innerHeight * 0.45), left: 16, right: 16 }
             : { top: 80, bottom: 130, left: 48, right: 420 },

@@ -57,15 +57,47 @@
   }
 
   // GLSL ES 3.00 (WebGL2 — native fwidth() isolines + hardware RGBA16F filtering)
-  const VERT_SRC_300 = `#version 300 es
-    in vec2 a_pos;
-    uniform mat4 u_matrix;
-    out vec2 v_merc;
-    void main() {
-      v_merc = a_pos;
-      gl_Position = u_matrix * vec4(a_pos.x, a_pos.y, 0.0, 1.0);
+  function buildVertSource(shaderData, isWebGL2) {
+    const prelude = (shaderData && shaderData.vertexShaderPrelude) || "";
+    const define = (shaderData && shaderData.define) || "";
+    if (isWebGL2) {
+      return `#version 300 es
+        ${prelude}
+        ${define}
+        in vec2 a_pos;
+        uniform float u_worldOffsetX;
+        out vec2 v_merc;
+        void main() {
+          v_merc = a_pos;
+          float py = a_pos.y;
+          if (u_projection_transition > 0.01) {
+            if (py <= 0.0001) py = mix(0.0, -1.2, u_projection_transition);
+            else if (py >= 0.9999) py = mix(1.0, 2.2, u_projection_transition);
+          }
+          gl_Position = projectTile(vec2(a_pos.x + u_worldOffsetX, py));
+        }
+      `;
     }
-  `;
+    return `
+      ${prelude}
+      ${define}
+      attribute vec2 a_pos;
+      uniform float u_worldOffsetX;
+      varying vec2 v_merc;
+      void main() {
+        v_merc = a_pos;
+        float py = a_pos.y;
+        if (u_projection_transition > 0.01) {
+          if (py <= 0.0001) py = mix(0.0, -1.2, u_projection_transition);
+          else if (py >= 0.9999) py = mix(1.0, 2.2, u_projection_transition);
+        }
+        gl_Position = projectTile(vec2(a_pos.x + u_worldOffsetX, py));
+      }
+    `;
+  }
+
+  const MESH_COLS = 144;
+  const MESH_ROWS = 72;
 
   const FRAG_SRC_300 = `#version 300 es
     precision highp float;
@@ -152,8 +184,7 @@
       float latDeg = degrees(atan(sinh(mercT)));
       float lonDeg = fract(v_merc.x) * 360.0 - 180.0;
 
-      float v = (85.0 - latDeg) / 170.0;
-      if (v < 0.0 || v > 1.0) discard;
+      float v = clamp((85.0 - latDeg) / 170.0, 0.0, 1.0);
 
       vec2 uv = vec2(fract(v_merc.x), v);
       vec4 sA = sampleSoft(u_texA, uv);
@@ -185,16 +216,6 @@
   `;
 
   // GLSL ES 1.00 (WebGL1 fallback)
-  const VERT_SRC_100 = `
-    attribute vec2 a_pos;
-    uniform mat4 u_matrix;
-    varying vec2 v_merc;
-    void main() {
-      v_merc = a_pos;
-      gl_Position = u_matrix * vec4(a_pos.x, a_pos.y, 0.0, 1.0);
-    }
-  `;
-
   const FRAG_SRC_100 = `
     precision highp float;
 
@@ -260,8 +281,7 @@
       float latDeg = atan(sinhT) * 57.295779513;
       float lonDeg = fract(v_merc.x) * 360.0 - 180.0;
 
-      float v = (85.0 - latDeg) / 170.0;
-      if (v < 0.0 || v > 1.0) discard;
+      float v = clamp((85.0 - latDeg) / 170.0, 0.0, 1.0);
 
       vec2 uv = vec2(fract(v_merc.x), v);
       vec2 d = u_texelSize * 1.15;
@@ -303,7 +323,7 @@
     constructor(options = {}) {
       this.id = options.id || "ecogrid-solar-heatmap";
       this.type = "custom";
-      this.renderingMode = "2d";
+      this.renderingMode = "3d";
 
       this._map = null;
       this._gl = null;
@@ -329,9 +349,10 @@
       this._monthFloat = options.monthFloat ?? 5.0;
       this._showContours = options.showContours ?? true;
 
-      this._program = null;
+      this._shaderCache = new Map(); // variantName -> { program, aPosLoc, uLoc }
       this._vbo = null;
-      this._uLoc = {};
+      this._ibo = null;
+      this._indexCount = 0;
       this._idleHandle = null;
       this._preloadQueue = [];
       this._onStatusChange = options.onStatusChange || null;
@@ -341,19 +362,13 @@
       this._usTexReady = false;
     }
 
-    /* ------------------------------------------------------------------
-       MapLibre CustomLayerInterface hooks
-       ------------------------------------------------------------------ */
-    onAdd(map, gl) {
-      this._map = map;
-      this._gl = gl;
-      this._isWebGL2 =
-        typeof WebGL2RenderingContext !== "undefined" &&
-        gl instanceof WebGL2RenderingContext;
-      // WebGL2 guarantees RGBA16F creation + hardware LINEAR filtering
-      this._useFloatTex = this._isWebGL2;
+    _getOrCompileShader(gl, shaderData) {
+      const variant = (shaderData && shaderData.variantName) || "default";
+      if (this._shaderCache.has(variant)) {
+        return this._shaderCache.get(variant);
+      }
 
-      const vs = compileShader(gl, gl.VERTEX_SHADER, this._isWebGL2 ? VERT_SRC_300 : VERT_SRC_100);
+      const vs = compileShader(gl, gl.VERTEX_SHADER, buildVertSource(shaderData, this._isWebGL2));
       const fs = compileShader(gl, gl.FRAGMENT_SHADER, this._isWebGL2 ? FRAG_SRC_300 : FRAG_SRC_100);
       const prog = gl.createProgram();
       gl.attachShader(prog, vs);
@@ -364,41 +379,96 @@
       }
       gl.deleteShader(vs);
       gl.deleteShader(fs);
-      this._program = prog;
 
-      this._aPosLoc = gl.getAttribLocation(prog, "a_pos");
-      this._uLoc = {
-        matrix:       gl.getUniformLocation(prog, "u_matrix"),
-        texA:         gl.getUniformLocation(prog, "u_texA"),
-        texB:         gl.getUniformLocation(prog, "u_texB"),
-        activeLut:    gl.getUniformLocation(prog, "u_activeLut"),
-        prevLut:      gl.getUniformLocation(prog, "u_prevLut"),
-        monthBlend:   gl.getUniformLocation(prog, "u_monthBlend"),
-        layerBlend:   gl.getUniformLocation(prog, "u_layerBlend"),
-        activeField:  gl.getUniformLocation(prog, "u_activeField"),
-        prevField:    gl.getUniformLocation(prog, "u_prevField"),
-        activeDomain: gl.getUniformLocation(prog, "u_activeDomain"),
-        prevDomain:   gl.getUniformLocation(prog, "u_prevDomain"),
-        isFloatTex:   gl.getUniformLocation(prog, "u_isFloatTex"),
-        showContours: gl.getUniformLocation(prog, "u_showContours"),
-        contourStep:  gl.getUniformLocation(prog, "u_contourStep"),
-        texelSize:    gl.getUniformLocation(prog, "u_texelSize"),
-        usTex:        gl.getUniformLocation(prog, "u_usTex"),
-        usReady:      gl.getUniformLocation(prog, "u_usReady"),
+      const entry = {
+        program: prog,
+        aPosLoc: gl.getAttribLocation(prog, "a_pos"),
+        uLoc: {
+          projMatrix:   gl.getUniformLocation(prog, "u_projection_matrix"),
+          projFallback: gl.getUniformLocation(prog, "u_projection_fallback_matrix"),
+          projTile:     gl.getUniformLocation(prog, "u_projection_tile_mercator_coords"),
+          projClip:     gl.getUniformLocation(prog, "u_projection_clipping_plane"),
+          projTrans:    gl.getUniformLocation(prog, "u_projection_transition"),
+          worldOffsetX: gl.getUniformLocation(prog, "u_worldOffsetX"),
+          texA:         gl.getUniformLocation(prog, "u_texA"),
+          texB:         gl.getUniformLocation(prog, "u_texB"),
+          activeLut:    gl.getUniformLocation(prog, "u_activeLut"),
+          prevLut:      gl.getUniformLocation(prog, "u_prevLut"),
+          monthBlend:   gl.getUniformLocation(prog, "u_monthBlend"),
+          layerBlend:   gl.getUniformLocation(prog, "u_layerBlend"),
+          activeField:  gl.getUniformLocation(prog, "u_activeField"),
+          prevField:    gl.getUniformLocation(prog, "u_prevField"),
+          activeDomain: gl.getUniformLocation(prog, "u_activeDomain"),
+          prevDomain:   gl.getUniformLocation(prog, "u_prevDomain"),
+          isFloatTex:   gl.getUniformLocation(prog, "u_isFloatTex"),
+          showContours: gl.getUniformLocation(prog, "u_showContours"),
+          contourStep:  gl.getUniformLocation(prog, "u_contourStep"),
+          texelSize:    gl.getUniformLocation(prog, "u_texelSize"),
+          usTex:        gl.getUniformLocation(prog, "u_usTex"),
+          usReady:      gl.getUniformLocation(prog, "u_usReady"),
+        },
       };
+      this._shaderCache.set(variant, entry);
+      return entry;
+    }
 
-      // World-spanning quad covering 3 horizontal worlds (-540..+540 lon) x (-85..+85 lat)
-      const yTop = mercatorY(TEX_LAT_MAX);
-      const yBot = mercatorY(TEX_LAT_MIN);
-      const verts = new Float32Array([
-        -1.0, yTop,
-         2.0, yTop,
-        -1.0, yBot,
-         2.0, yBot,
-      ]);
+    /* ------------------------------------------------------------------
+       MapLibre CustomLayerInterface hooks (Globe + Mercator v5)
+       ------------------------------------------------------------------ */
+    onAdd(map, gl) {
+      this._map = map;
+      this._gl = gl;
+      this._isWebGL2 =
+        typeof WebGL2RenderingContext !== "undefined" &&
+        gl instanceof WebGL2RenderingContext;
+      // WebGL2 guarantees RGBA16F creation + hardware LINEAR filtering
+      this._useFloatTex = this._isWebGL2;
+
+      // Latitude-uniform subdivided mesh [0..1] in x, full polar cap [0.0..1.0] in y so poles close cleanly on 3D Globe
+      const verts = new Float32Array((MESH_COLS + 1) * (MESH_ROWS + 1) * 2);
+      let vi = 0;
+      for (let r = 0; r <= MESH_ROWS; r++) {
+        let y;
+        if (r === 0) {
+          y = 0.0;
+        } else if (r === MESH_ROWS) {
+          y = 1.0;
+        } else {
+          const lat = TEX_LAT_MAX - ((r - 1) / (MESH_ROWS - 2)) * (TEX_LAT_MAX - TEX_LAT_MIN);
+          y = mercatorY(lat);
+        }
+        for (let c = 0; c <= MESH_COLS; c++) {
+          verts[vi++] = c / MESH_COLS;
+          verts[vi++] = y;
+        }
+      }
+
+      const indices = new Uint16Array(MESH_COLS * MESH_ROWS * 6);
+      let ii = 0;
+      const stride = MESH_COLS + 1;
+      for (let r = 0; r < MESH_ROWS; r++) {
+        for (let c = 0; c < MESH_COLS; c++) {
+          const tl = r * stride + c;
+          const tr = tl + 1;
+          const bl = (r + 1) * stride + c;
+          const br = bl + 1;
+          indices[ii++] = tl;
+          indices[ii++] = bl;
+          indices[ii++] = tr;
+          indices[ii++] = tr;
+          indices[ii++] = bl;
+          indices[ii++] = br;
+        }
+      }
+      this._indexCount = indices.length;
+
       this._vbo = gl.createBuffer();
       gl.bindBuffer(gl.ARRAY_BUFFER, this._vbo);
       gl.bufferData(gl.ARRAY_BUFFER, verts, gl.STATIC_DRAW);
+
+      this._ibo = gl.createBuffer();
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this._ibo);
+      gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, indices, gl.STATIC_DRAW);
 
       // Build LUT textures for all registered layers
       this._uploadAllLayerLuts();
@@ -431,7 +501,9 @@
       if (this._usTex) gl.deleteTexture(this._usTex);
       if (this._usDummyTex) gl.deleteTexture(this._usDummyTex);
       if (this._vbo) gl.deleteBuffer(this._vbo);
-      if (this._program) gl.deleteProgram(this._program);
+      if (this._ibo) gl.deleteBuffer(this._ibo);
+      this._shaderCache.forEach((entry) => entry && entry.program && gl.deleteProgram(entry.program));
+      this._shaderCache.clear();
       this._monthTex.fill(null);
       this._lutTex.clear();
       this._usTex = null;
@@ -439,8 +511,8 @@
       this._usTexReady = false;
     }
 
-    render(gl, matrix) {
-      if (!this._ready || !this._program) return;
+    render(gl, options) {
+      if (!this._ready || !options || !options.shaderData || !options.defaultProjectionData) return;
 
       const targetA = Math.floor(this._monthFloat) % 12;
       const targetB = (targetA + 1) % 12;
@@ -452,7 +524,6 @@
         this._displayedB = targetBlend < 0.001 ? targetA : targetB;
         this._displayedBlend = targetBlend;
       } else {
-        // Trigger immediate build of missing target months if user scrubbed ahead of idle cache
         if (!this._monthTex[targetA]) this._queuePriorityMonth(targetA);
         if (targetBlend >= 0.001 && !this._monthTex[targetB]) this._queuePriorityMonth(targetB);
       }
@@ -470,52 +541,78 @@
       const prevLut = this._lutTex.get(prevLayer.id) || activeLut;
       if (!activeLut) return;
 
-      gl.useProgram(this._program);
+      const shader = this._getOrCompileShader(gl, options.shaderData);
+      const { program, aPosLoc, uLoc } = shader;
+      const proj = options.defaultProjectionData;
+
+      gl.useProgram(program);
+
+      // Keep depth-buffer occlusion against far side of globe without overwriting depth for labels
+      gl.depthMask(false);
 
       // Screen blend: light glowing on dark surface rather than opaque paint
       gl.enable(gl.BLEND);
       gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_COLOR, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
 
       gl.bindBuffer(gl.ARRAY_BUFFER, this._vbo);
-      gl.enableVertexAttribArray(this._aPosLoc);
-      gl.vertexAttribPointer(this._aPosLoc, 2, gl.FLOAT, false, 0, 0);
+      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this._ibo);
+      gl.enableVertexAttribArray(aPosLoc);
+      gl.vertexAttribPointer(aPosLoc, 2, gl.FLOAT, false, 0, 0);
 
-      gl.uniformMatrix4fv(this._uLoc.matrix, false, matrix);
-      gl.uniform1f(this._uLoc.monthBlend, this._displayedBlend);
-      gl.uniform1f(this._uLoc.layerBlend, this._layerBlend);
-      gl.uniform1i(this._uLoc.activeField, activeLayer.fieldIndex);
-      gl.uniform1i(this._uLoc.prevField, prevLayer.fieldIndex);
-      gl.uniform2f(this._uLoc.activeDomain, activeLayer.domain[0], activeLayer.domain[1]);
-      gl.uniform2f(this._uLoc.prevDomain, prevLayer.domain[0], prevLayer.domain[1]);
-      gl.uniform1f(this._uLoc.isFloatTex, this._useFloatTex ? 1.0 : 0.0);
-      gl.uniform1f(this._uLoc.showContours, this._showContours ? 1.0 : 0.0);
-      gl.uniform1f(this._uLoc.contourStep, activeLayer.contourStep || 1.0);
-      gl.uniform2f(this._uLoc.texelSize, 1.0 / TEX_W, 1.0 / TEX_H);
-      gl.uniform1f(this._uLoc.usReady, this._usTexReady ? 1.0 : 0.0);
+      if (uLoc.projMatrix) gl.uniformMatrix4fv(uLoc.projMatrix, false, proj.mainMatrix);
+      if (uLoc.projFallback) gl.uniformMatrix4fv(uLoc.projFallback, false, proj.fallbackMatrix);
+      if (uLoc.projClip && proj.clippingPlane) gl.uniform4fv(uLoc.projClip, proj.clippingPlane);
+      if (uLoc.projTrans) gl.uniform1f(uLoc.projTrans, proj.projectionTransition ?? 0.0);
+
+      gl.uniform1f(uLoc.monthBlend, this._displayedBlend);
+      gl.uniform1f(uLoc.layerBlend, this._layerBlend);
+      gl.uniform1i(uLoc.activeField, activeLayer.fieldIndex);
+      gl.uniform1i(uLoc.prevField, prevLayer.fieldIndex);
+      gl.uniform2f(uLoc.activeDomain, activeLayer.domain[0], activeLayer.domain[1]);
+      gl.uniform2f(uLoc.prevDomain, prevLayer.domain[0], prevLayer.domain[1]);
+      gl.uniform1f(uLoc.isFloatTex, this._useFloatTex ? 1.0 : 0.0);
+      gl.uniform1f(uLoc.showContours, this._showContours ? 1.0 : 0.0);
+      gl.uniform1f(uLoc.contourStep, activeLayer.contourStep || 1.0);
+      gl.uniform2f(uLoc.texelSize, 1.0 / TEX_W, 1.0 / TEX_H);
+      gl.uniform1f(uLoc.usReady, this._usTexReady ? 1.0 : 0.0);
 
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, texA);
-      gl.uniform1i(this._uLoc.texA, 0);
+      gl.uniform1i(uLoc.texA, 0);
 
       gl.activeTexture(gl.TEXTURE1);
       gl.bindTexture(gl.TEXTURE_2D, texB);
-      gl.uniform1i(this._uLoc.texB, 1);
+      gl.uniform1i(uLoc.texB, 1);
 
       gl.activeTexture(gl.TEXTURE2);
       gl.bindTexture(gl.TEXTURE_2D, activeLut);
-      gl.uniform1i(this._uLoc.activeLut, 2);
+      gl.uniform1i(uLoc.activeLut, 2);
 
       gl.activeTexture(gl.TEXTURE3);
       gl.bindTexture(gl.TEXTURE_2D, prevLut);
-      gl.uniform1i(this._uLoc.prevLut, 3);
+      gl.uniform1i(uLoc.prevLut, 3);
 
       gl.activeTexture(gl.TEXTURE4);
       gl.bindTexture(gl.TEXTURE_2D, this._usTexReady && this._usTex ? this._usTex : this._usDummyTex);
-      gl.uniform1i(this._uLoc.usTex, 4);
+      gl.uniform1i(uLoc.usTex, 4);
 
-      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      const tc = proj.tileMercatorCoords || [0, 0, 1, 1];
+      if (uLoc.projTile) {
+        gl.uniform4f(uLoc.projTile, tc[0], tc[1], tc[2], tc[3]);
+      }
 
-      // Restore standard premultiplied-alpha blend mode for subsequent MapLibre vector layers
+      const isFlatMercator = (proj.projectionTransition ?? 0.0) < 0.001;
+      const worldOffsets = isFlatMercator ? [-3.0, -2.0, -1.0, 0.0, 1.0, 2.0, 3.0] : [0.0];
+
+      for (let i = 0; i < worldOffsets.length; i++) {
+        if (uLoc.worldOffsetX) {
+          gl.uniform1f(uLoc.worldOffsetX, worldOffsets[i]);
+        }
+        gl.drawElements(gl.TRIANGLES, this._indexCount, gl.UNSIGNED_SHORT, 0);
+      }
+
+      // Restore standard MapLibre depth & premultiplied-alpha blend state
+      gl.depthMask(true);
       gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     }
 

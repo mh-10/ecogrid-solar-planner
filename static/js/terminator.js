@@ -68,12 +68,12 @@
     for (let lon = -180; lon <= 180; lon += 2) {
       const hourAngle = (lon - sunLon) * RAD;
       const latRad = Math.atan(-Math.cos(hourAngle) / tanDec);
-      const latClamped = Math.max(-85, Math.min(85, latRad * DEG));
+      const latClamped = Math.max(-89.5, Math.min(89.5, latRad * DEG));
       lineCoords.push([lon, Number(latClamped.toFixed(3))]);
     }
 
     // Close polygon around the polar night hemisphere
-    const nightPole = safeLat >= 0 ? -85 : 85;
+    const nightPole = safeLat >= 0 ? -89.5 : 89.5;
     const polyCoords = [
       ...lineCoords,
       [180, nightPole],
@@ -98,6 +98,14 @@
           geometry: {
             type: "LineString",
             coordinates: lineCoords,
+          },
+        },
+        {
+          type: "Feature",
+          properties: { kind: "subsolar" },
+          geometry: {
+            type: "Point",
+            coordinates: [Number(sunLon.toFixed(3)), Number(sunLat.toFixed(3))],
           },
         },
       ],

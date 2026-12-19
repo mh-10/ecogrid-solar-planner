@@ -43,6 +43,12 @@
       '<path d="M12 3a9 9 0 0 1 0 18c2.5-2.3 3.6-5.5 3.6-9S14.5 5.3 12 3Z" fill="currentColor" fill-opacity="0.22"/>' +
       '<path d="M3.7 9.5h8.1M3.7 14.5h8.1" opacity="0.42"/>',
 
+    // 3D wireframe globe for Globe / Flat projection toggle
+    globe:
+      '<circle cx="12" cy="12" r="9.2"/>' +
+      '<ellipse cx="12" cy="12" rx="4.2" ry="9.2"/>' +
+      '<path d="M3.4 9h17.2M3.4 15h17.2"/>',
+
     moon: '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>',
     pin: '<path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/>',
     bookmark: '<path d="M18.5 21 12 16.8 5.5 21V5.2A2.2 2.2 0 0 1 7.7 3h8.6a2.2 2.2 0 0 1 2.2 2.2V21Z"/>',

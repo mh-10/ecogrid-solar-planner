@@ -13,8 +13,8 @@
  *   - Full Lucide icon set via EcoIcons (zero emojis)
  */
 
-const MAP_CENTER = [-10.0, 26.0];
-const MAP_ZOOM   = 2.1;
+const MAP_CENTER = [-22.0, 20.0];
+const MAP_ZOOM   = 2.15;
 const API_BASE   = "/api";
 const BASEMAP_STYLE_URL = "https://tiles.openfreemap.org/styles/dark";
 
@@ -49,6 +49,7 @@ let _hoverActive      = false;
 let _lastTipKey       = "";
 let _showTerminator   = false; // OFF by default on load
 let _terminatorTimer  = null;
+let _isGlobeProjection = true; // 3D Globe active by default in MapLibre v5
 
 // Status & health check tracking
 let _statusState       = "waking"; // "live" | "waking" | "offline"
@@ -73,6 +74,7 @@ function mountStaticIcons() {
   setHtml("saved-btn-icon", "bookmark", 18);
   setHtml("btn-close-saved-popover", "close", 14);
   setHtml("icon-contours", "isolines", 18);
+  setHtml("icon-globe", "globe", 18);
   setHtml("icon-terminator", "terminator", 18);
   setHtml("icon-copy-dock", "link", 18);
   setHtml("compare-btn-icon", "compare", 18);
@@ -206,7 +208,24 @@ async function buildQuietBaseStyle() {
       style.layers.push(coastlineLayer);
     }
 
-    return style;
+    return {
+      ...style,
+      projection: { type: _isGlobeProjection ? "globe" : "mercator" },
+      sky: {
+        "sky-color": "#05070e",
+        "horizon-color": "#1a2848",
+        "fog-color": "#0a1020",
+        "sky-horizon-blend": 0.58,
+        "atmosphere-blend": [
+          "interpolate",
+          ["linear"],
+          ["zoom"],
+          0, 0.85,
+          4.5, 0.72,
+          6.8, 0,
+        ],
+      },
+    };
   } catch (err) {
     console.warn("Falling back to default style URL:", err);
     return BASEMAP_STYLE_URL;
@@ -214,29 +233,31 @@ async function buildQuietBaseStyle() {
 }
 
 /* ============================================================
-   Initialise MapLibre GL, WebGL Heatmap, Terminator & Sun Dial
+   Initialise MapLibre GL v5 (3D Globe), WebGL Heatmap & Sun Dial
    ============================================================ */
 async function initAtlas() {
+  const urlState = parseInitialUrlState();
+  _isGlobeProjection = urlState.proj !== "flat";
+
   const quietStyle = await buildQuietBaseStyle();
+  const isMobileInit = window.innerWidth <= 768;
 
   _map = new maplibregl.Map({
     container: "map",
     style: quietStyle,
     center: MAP_CENTER,
-    zoom: MAP_ZOOM,
-    minZoom: 1.35,
+    zoom: isMobileInit ? 1.6 : MAP_ZOOM,
+    minZoom: _isGlobeProjection ? 0.9 : 1.35,
     maxZoom: 18,
     maxTileCacheSize: 120,
-    renderWorldCopies: true,
-    pitchWithRotate: false,
-    dragRotate: false,
+    renderWorldCopies: !_isGlobeProjection,
+    pitchWithRotate: true,
+    dragRotate: true,
     attributionControl: true,
   });
 
   // Zoom controls on right side below Saved button, away from bottom-left Sun Dial
   _map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
-
-  const urlState = parseInitialUrlState();
 
   _usEnergy = window.EcoUsEnergy ? new window.EcoUsEnergy() : null;
 
@@ -548,10 +569,38 @@ function initTerminatorLayers(beforeId) {
       source: "ecogrid-terminator",
       layout: { visibility: initialVis },
       filter: ["==", ["get", "kind"], "twilight"],
-      paint: { "line-color": "rgba(255, 184, 77, 0.25)", "line-width": 1.2 },
+      paint: { "line-color": "rgba(255, 184, 77, 0.32)", "line-width": 1.35 },
     },
     beforeId
   );
+
+  _map.addLayer({
+    id: "ecogrid-subsolar-glow",
+    type: "circle",
+    source: "ecogrid-terminator",
+    layout: { visibility: initialVis },
+    filter: ["==", ["get", "kind"], "subsolar"],
+    paint: {
+      "circle-radius": 18,
+      "circle-color": "#FFB84D",
+      "circle-opacity": 0.22,
+      "circle-blur": 0.85,
+    },
+  });
+
+  _map.addLayer({
+    id: "ecogrid-subsolar-core",
+    type: "circle",
+    source: "ecogrid-terminator",
+    layout: { visibility: initialVis },
+    filter: ["==", ["get", "kind"], "subsolar"],
+    paint: {
+      "circle-radius": 5,
+      "circle-color": "#FFF6D6",
+      "circle-stroke-color": "#FFB84D",
+      "circle-stroke-width": 2,
+    },
+  });
 
   if (_terminatorTimer) clearInterval(_terminatorTimer);
   _terminatorTimer = setInterval(() => {
@@ -563,12 +612,11 @@ function initTerminatorLayers(beforeId) {
 function setTerminatorVisible(visible) {
   _showTerminator = Boolean(visible);
   const vis = _showTerminator ? "visible" : "none";
-  if (_map && _map.getLayer("ecogrid-terminator-night")) {
-    _map.setLayoutProperty("ecogrid-terminator-night", "visibility", vis);
-  }
-  if (_map && _map.getLayer("ecogrid-terminator-line")) {
-    _map.setLayoutProperty("ecogrid-terminator-line", "visibility", vis);
-  }
+  ["ecogrid-terminator-night", "ecogrid-terminator-line", "ecogrid-subsolar-glow", "ecogrid-subsolar-core"].forEach((layerId) => {
+    if (_map && _map.getLayer(layerId)) {
+      _map.setLayoutProperty(layerId, "visibility", vis);
+    }
+  });
   if (_showTerminator && _map && _map.getSource("ecogrid-terminator")) {
     _map.getSource("ecogrid-terminator").setData(window.SolarTerminator.buildGeoJSON(new Date()));
   }
@@ -676,6 +724,38 @@ function initLensDock() {
       setTerminatorVisible(next);
       termBtn.classList.toggle("active", next);
       termBtn.setAttribute("aria-pressed", next ? "true" : "false");
+    });
+  }
+
+  const globeBtn = document.getElementById("btn-toggle-globe");
+  if (globeBtn) {
+    const syncGlobeUI = () => {
+      globeBtn.classList.toggle("active", _isGlobeProjection);
+      globeBtn.setAttribute("aria-pressed", _isGlobeProjection ? "true" : "false");
+      globeBtn.title = _isGlobeProjection
+        ? "Projection: 3D Globe — click to switch to Flat Map"
+        : "Projection: Flat Map — click to switch to 3D Globe";
+    };
+    syncGlobeUI();
+    globeBtn.addEventListener("click", () => {
+      _isGlobeProjection = !_isGlobeProjection;
+      if (_map && typeof _map.setProjection === "function") {
+        _map.setProjection({ type: _isGlobeProjection ? "globe" : "mercator" });
+        if (typeof _map.setMinZoom === "function") {
+          _map.setMinZoom(_isGlobeProjection ? 0.9 : 1.35);
+        }
+        if (typeof _map.setRenderWorldCopies === "function") {
+          _map.setRenderWorldCopies(!_isGlobeProjection);
+        }
+        if (_isGlobeProjection) {
+          _map.easeTo({ pitch: 0, bearing: 0, duration: 400 });
+        } else if (_map.getZoom() < 1.55) {
+          _map.easeTo({ zoom: 1.75, duration: 400 });
+        }
+      }
+      syncGlobeUI();
+      scheduleUrlSync();
+      showToast(_isGlobeProjection ? "Switched to 3D Globe" : "Switched to Flat Map", "info");
     });
   }
 
@@ -1967,8 +2047,9 @@ function parseInitialUrlState() {
   const az = Number.isFinite(azRaw) ? ((Math.round(azRaw) % 360) + 360) % 360 : null;
 
   const name = params.get("name") || null;
+  const proj = params.get("proj") === "flat" ? "flat" : "globe";
 
-  return { layerId, monthIdx, hasPlace, lat, lon, name, kw, tilt, az };
+  return { layerId, monthIdx, hasPlace, lat, lon, name, kw, tilt, az, proj };
 }
 
 function restorePlaceFromUrl(urlState) {
@@ -2004,6 +2085,9 @@ function syncUrlNow() {
 
   params.set("layer", layerId);
   params.set("m", String(monthNum));
+  if (!_isGlobeProjection) {
+    params.set("proj", "flat");
+  }
   if (window.EcoUnits && window.EcoUnits.isUS()) {
     params.set("u", "us");
   }

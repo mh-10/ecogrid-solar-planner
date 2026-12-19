@@ -11,7 +11,7 @@ Explore global sunshine, cloud cover, temperature, snow depth, and US electricit
     <img src="https://img.shields.io/website?url=https%3A%2F%2Fecogrid-solar-planner.onrender.com%2Fhealthz&label=live%20app&style=flat-square&up_color=22c55e&down_color=ef4444" alt="Live App Status" />
   </a>
   <img src="https://img.shields.io/badge/Python-Flask_3-1e293b?style=flat-square&logo=flask&logoColor=F4F1EA" alt="Python Flask 3" />
-  <img src="https://img.shields.io/badge/Map-MapLibre_GL_4.7-1e293b?style=flat-square" alt="MapLibre GL 4.7" />
+  <img src="https://img.shields.io/badge/Map-MapLibre_GL_5.6-1e293b?style=flat-square" alt="MapLibre GL 5.6" />
   <img src="https://img.shields.io/badge/Solar_API-NREL_PVWatts_v8-FFB84D?style=flat-square" alt="NREL PVWatts v8" />
 </p>
 
@@ -19,7 +19,7 @@ Explore global sunshine, cloud cover, temperature, snow depth, and US electricit
 
 <img src="docs/screenshots/hero.png" alt="EcoGrid Solar Observatory — Global Sunshine Heat Map in June" width="90%" />
 <br />
-<sub><em>Global sunshine intensity in June, rendered via GPU texture blending over a dark vector map with the Sun Dial, place search, and vertical lens dock.</em></sub>
+<sub><em>Global sunshine intensity in June wrapped onto an interactive 3D globe with atmospheric rim lighting, the Sun Dial, place search, and vertical lens dock.</em></sub>
 
 </div>
 
@@ -41,7 +41,7 @@ Explore global sunshine, cloud cover, temperature, snow depth, and US electricit
 
 | Category | What It Does |
 | :--- | :--- |
-| **Climate & Grid Lenses** | Crossfade between global **Sunshine** (`kWh/m²/day`), **Cloud Cover** (`%`), **Temperature** (`°C` / `°F`), and **Snow** (`cm` / `in`), plus US state **Electricity price** (`¢/kWh`) and **Clean grid** (`%` non-fossil), with isoline contours and a live Day/Night terminator. |
+| **3D Globe & Climate Lenses** | Explore an interactive 3D globe (or switch to a flat map anytime) with global **Sunshine** (`kWh/m²/day`), **Cloud Cover** (`%`), **Temperature** (`°C` / `°F`), and **Snow** (`cm` / `in`), plus US state **Electricity price** (`¢/kWh`) and **Clean grid** (`%` non-fossil), isolines, and a live Day/Night terminator with subsolar marker. |
 | **Circular Sun Dial & Hover** | Drag or tap the 12-month ring (or press play) to animate seasonal shifts, while hovering any land, region, or ocean shows interpolated monthly values and global percentiles with zero API calls. |
 | **Place Search & Simulation** | Search cities or addresses via backend-proxied Nominatim geocoding, or click anywhere on Earth for NREL PVWatts v8 annual `kWh/year`, 0–100 Sun Score, capacity factor, and a 12-month Chart.js breakdown. |
 | **Satellite Roof Drawing** | Switch to Esri satellite imagery, outline corners with undo/redo/drag/midpoint editing, and auto-pack 400 W panels aligned to the longest edge (65% usable footprint estimate). |
@@ -117,7 +117,7 @@ Explore global sunshine, cloud cover, temperature, snow depth, and US electricit
 
 EcoGrid separates fast visual climate exploration from site-level engineering queries. All 12 months of global irradiance, cloud cover, 2m temperature, and snow depth are precomputed on a `2°` grid (`85 × 180 = 15,300` cells/month) into `/data/solar-grid.json` by `scripts/build_solar_grid.py` (using NASA POWER CERES SYN1deg and MERRA-2 archives), while US state rates and generation mixes are precomputed into `/data/us-energy.json` and `/data/us-states.json` by `scripts/build_eia_data.py`.
 
-In the browser, `SolarHeatmapLayer` packs all four monthly fields into `1440 × 720` RGBA textures and renders Catmull-Rom bicubic interpolation, month crossfades, screen compositing, and anti-aliased isolines inside a MapLibre GL WebGL shader. Clicking or searching hits the Flask backend for NREL PVWatts v8 production estimates (with a deterministic local fallback if NREL is unreachable) and Nominatim geocoding, while roof geometry (`Turf.js`), solar position (`SunCalc`), economics, unit formatting, and saved-place caching (`localStorage` + SQLite) run client-side.
+In the browser, `SolarHeatmapLayer` packs all four monthly fields into `1440 × 720` RGBA textures and projects a subdivided spherical mesh inside MapLibre GL v5 using Catmull-Rom / cubic B-spline interpolation, month crossfades, screen compositing, and anti-aliased isolines—wrapping seamlessly onto the 3D globe and transitioning smoothly to flat street view as you zoom in. Clicking or searching hits the Flask backend for NREL PVWatts v8 production estimates (with a deterministic local fallback if NREL is unreachable) and Nominatim geocoding, while roof geometry (`Turf.js`), solar position (`SunCalc`), economics, unit formatting, and saved-place caching (`localStorage` + SQLite) run client-side.
 
 ```mermaid
 flowchart LR
@@ -150,7 +150,7 @@ flowchart LR
 | Layer | Technology |
 | :--- | :--- |
 | **Backend** | Python, Flask 3, Flask-CORS, Gunicorn, SQLite, `requests`, `python-dotenv` |
-| **Mapping & Geometry** | MapLibre GL JS `4.7.1`, custom WebGL2 / WebGL1 fragment shader (`SolarHeatmapLayer`), native roof editor (`EcoRoofTool`), Turf.js `7` |
+| **Mapping & Geometry** | MapLibre GL JS `5.6.0` (3D Globe + Mercator projections & sky atmosphere), custom WebGL2 / WebGL1 shader (`SolarHeatmapLayer`), native roof editor (`EcoRoofTool`), Turf.js `7` |
 | **Charts, Astronomy & Client State** | Chart.js `4.4.3`, SunCalc `1.9.0`, `EcoUnits`, `EcoEconomics`, `EcoCompare`, `EcoSavedStore` (`localStorage` + CSV/JSON exports), `Sora` & `Inter` typography |
 | **Deployment** | Render (auto-deployed from GitHub `main`) |
 
