@@ -965,16 +965,39 @@ function onMapMouseMove(e) {
   });
 }
 
+function isPointOnEarthSurface(e) {
+  if (!e || !e.lngLat || !e.point || !_map) return false;
+  if (!_isGlobeProjection) return true;
+  const { lat, lng } = e.lngLat;
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return false;
+  const proj = _map.project(e.lngLat);
+  const dx = proj.x - e.point.x;
+  const dy = proj.y - e.point.y;
+  // In 3D Globe mode, points in outer space clamp e.lngLat to the horizon rim,
+  // so re-projecting e.lngLat lands back on the globe edge instead of at e.point.
+  return dx * dx + dy * dy <= 9.0;
+}
+
 function handleHoverEvent(e) {
   if (!e || !_heatmap || !_heatmap.isReady()) return;
 
   const origTarget = e.originalEvent && e.originalEvent.target;
   if (origTarget && origTarget.closest && origTarget.closest(".floating-panel, .maplibregl-ctrl")) {
     _hoverActive = false;
+    _lastTipKey = "";
     refreshPlaceReadout();
     return;
   }
 
+  if (!isPointOnEarthSurface(e)) {
+    _hoverActive = false;
+    _lastTipKey = "";
+    if (_map && _map.getCanvas()) _map.getCanvas().style.cursor = "default";
+    refreshPlaceReadout();
+    return;
+  }
+
+  if (_map && _map.getCanvas()) _map.getCanvas().style.cursor = "";
   _hoverActive = true;
   const { lat, lng } = e.lngLat;
   const wrappedLng = ((((lng + 180) % 360) + 360) % 360) - 180;
@@ -1331,6 +1354,7 @@ function initOrientationControls() {
    ============================================================ */
 async function onMapClick(e) {
   if (_roofTool && _roofTool.isActive()) return;
+  if (!isPointOnEarthSurface(e)) return;
   const { lat, lng } = e.lngLat;
   const wrappedLng = ((((lng + 180) % 360) + 360) % 360) - 180;
   const name = window.EcoGazetteer
